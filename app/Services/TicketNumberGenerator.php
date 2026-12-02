@@ -15,6 +15,7 @@ class TicketNumberGenerator
     public function generate(string $slug, int $sequence): string
     {
         $prefix = strtoupper(substr($slug, 0, 4));
+
         return sprintf('%s-%05d', $prefix, $sequence);
     }
 }
