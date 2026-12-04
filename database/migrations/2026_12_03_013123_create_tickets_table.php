@@ -27,7 +27,7 @@ return new class extends Migration
             $table->timestamps();
 
             $table->index(['company_id', 'status', 'created_at']);
-            $table->unique(['company_id', 'number']);  
+            $table->unique(['company_id', 'number']);
         });
     }
 
