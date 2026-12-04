@@ -1,13 +1,9 @@
 import { Head, Link } from '@inertiajs/react';
-import { type BreadcrumbItem } from '@/types';
+import { type BreadcrumbItem, type Ticket } from '@/types';
 import { index, show } from '@/actions/App/Http/Controllers/TicketController';
 
 type Props = {
-    ticket: {
-        id: number;
-        subject: string;
-        status: string;
-    };
+    ticket: Ticket;
 };
 
 export default function TicketShow({ ticket }: Props) {

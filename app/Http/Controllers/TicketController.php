@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Ticket;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
@@ -12,12 +13,14 @@ class TicketController extends Controller
      */
     public function index()
     {
+        $tickets = Ticket::query()
+            ->where('company_id', auth()->user()->company_id)
+            ->latest()
+            ->limit(25)
+            ->get(['id', 'number', 'subject', 'status', 'priority', 'created_at']);
+
         return Inertia::render('tickets/index', [
-            'tickets' => [
-                ['id' => 1, 'subject' => 'Charged twice for my order', 'status' => 'open'],
-                ['id' => 2, 'subject' => 'Cannot reset my password', 'status' => 'closed'],
-                ['id' => 3, 'subject' => 'Shoes arrived damaged', 'status' => 'open'],
-            ],
+            'tickets' => $tickets,
         ]);
     }
 
@@ -40,10 +43,12 @@ class TicketController extends Controller
     /**
      * Display the specified resource.
      */
-    public function show(string $id)
+    public function show(Ticket $ticket)
     {
+        abort_unless($ticket->company_id === auth()->user()->company_id, 404);
+
         return Inertia::render('tickets/show', [
-            'ticket' => ['id' => (int) $id, 'subject' => 'Charged twice for my order', 'status' => 'open'],
+            'ticket' => $ticket->only(['id', 'number', 'subject', 'body', 'status', 'priority', 'created_at']),
         ]);
     }
 

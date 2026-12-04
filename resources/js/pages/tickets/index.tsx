@@ -1,16 +1,13 @@
 import { useState } from 'react';
 import { Head, Link } from '@inertiajs/react';
-import { type BreadcrumbItem } from '@/types';
+import { type BreadcrumbItem, type Ticket } from '@/types';
 import StatusBadge from '@/components/status-badge';
 import { index, show } from '@/actions/App/Http/Controllers/TicketController';
 
 type Props = {
-    tickets: {
-        id: number;
-        subject: string;
-        status: 'open' | 'closed';
-    }[];
-};
+    tickets: Ticket[];
+};  
+    
 const breadcrumbs: BreadcrumbItem[] = [{ title: 'Tickets', href: index().url }];
 export default function TicketsIndex({ tickets }: Props) {
     const [showClosed, setShowClosed] = useState(true);
