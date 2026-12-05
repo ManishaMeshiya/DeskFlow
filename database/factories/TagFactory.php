@@ -17,7 +17,7 @@ class TagFactory extends Factory
      */
     public function definition(): array
     {
-         return [
+        return [
             'name' => fake()->unique()->word(),
             'color' => fake()->hexColor(),
         ];
