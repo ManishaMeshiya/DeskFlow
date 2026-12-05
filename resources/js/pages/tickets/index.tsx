@@ -6,12 +6,14 @@ import { index, show } from '@/actions/App/Http/Controllers/TicketController';
 
 type Props = {
     tickets: Ticket[];
-};  
-    
+};
+
 const breadcrumbs: BreadcrumbItem[] = [{ title: 'Tickets', href: index().url }];
 export default function TicketsIndex({ tickets }: Props) {
     const [showClosed, setShowClosed] = useState(true);
-    const filteredTickets = showClosed ? tickets : tickets.filter((ticket) => ticket.status === 'open');
+    const filteredTickets = showClosed
+        ? tickets
+        : tickets.filter((ticket) => ticket.status === 'open');
     return (
         <>
             <Head title="Tickets" />
@@ -24,7 +26,9 @@ export default function TicketsIndex({ tickets }: Props) {
                         onClick={() => setShowClosed((previous) => !previous)}
                         className="rounded-md border px-3 py-1.5 text-sm hover:bg-accent"
                     >
-                        {showClosed ? 'Hide closed Tickets' : 'Show all Tickets'}
+                        {showClosed
+                            ? 'Hide closed Tickets'
+                            : 'Show all Tickets'}
                     </button>
                 </div>
 
