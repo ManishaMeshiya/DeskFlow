@@ -16,7 +16,7 @@ export type Company = {
 };
 
 export type Auth = {
-    user: User | null;
+    user: User;
     company: Company | null;
 };
 
