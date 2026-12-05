@@ -1,17 +1,23 @@
+export type UserRole = 'owner' | 'agent' | 'customer';
 export type User = {
     id: number;
     name: string;
     email: string;
     avatar?: string;
-    email_verified_at: string | null;
-    two_factor_enabled?: boolean;
-    created_at: string;
-    updated_at: string;
-    [key: string]: unknown;
+    role: UserRole;
+    email_verified_at?: string;
+};
+
+export type Company = {
+    id: number;
+    name: string;
+    slug: string;
+    logo_path?: string;
 };
 
 export type Auth = {
     user: User;
+    company: Company | null;
 };
 
 export type Passkey = {

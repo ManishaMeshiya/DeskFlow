@@ -15,6 +15,8 @@ import {
 } from '@/components/ui/sidebar';
 import { dashboard } from '@/routes';
 import type { NavItem } from '@/types';
+import { index as ticketsIndex } from '@/actions/App/Http/Controllers/TicketController';
+import { Ticket } from 'lucide-react';
 
 const mainNavItems: NavItem[] = [
     {
@@ -22,6 +24,7 @@ const mainNavItems: NavItem[] = [
         href: dashboard(),
         icon: LayoutGrid,
     },
+    { title: 'Tickets', href: ticketsIndex(), icon: Ticket },
 ];
 
 const footerNavItems: NavItem[] = [
