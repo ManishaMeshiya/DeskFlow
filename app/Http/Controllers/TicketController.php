@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Ticket;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -15,10 +16,12 @@ class TicketController extends Controller
     public function index(): Response
     {
         $tickets = Ticket::query()
-            ->where('company_id', auth()->user()->company_id)
+            ->where('company_id', Auth::user()->company_id)
+            ->with(['customer:id,name', 'assignee:id,name', 'latestReply', 'tags:id,name,color'])
+            ->withCount('replies')
             ->latest()
             ->limit(25)
-            ->get(['id', 'number', 'subject', 'status', 'priority', 'created_at']);
+            ->get();
 
         return Inertia::render('tickets/index', [
             'tickets' => $tickets,

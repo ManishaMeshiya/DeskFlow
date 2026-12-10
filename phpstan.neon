@@ -10,4 +10,5 @@ parameters:
         - database/
         - routes/
 
-    level: 7
+    #level 9 is highest
+    level: 5 

@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { Head, Link } from '@inertiajs/react';
+import { Head } from '@inertiajs/react';
 import { type BreadcrumbItem, type Ticket } from '@/types';
-import StatusBadge from '@/components/status-badge';
-import { index, show } from '@/actions/App/Http/Controllers/TicketController';
+import { index } from '@/actions/App/Http/Controllers/TicketController';
+import TicketCard from '@/components/ticket-card';
 
 type Props = {
     tickets: Ticket[];
@@ -38,15 +38,7 @@ export default function TicketsIndex({ tickets }: Props) {
 
                 <ul className="space-y-2">
                     {filteredTickets.map((ticket) => (
-                        <li key={ticket.id} className="rounded-lg border p-3">
-                            <Link
-                                href={show(ticket.id)}
-                                className="font-medium hover:underline"
-                            >
-                                {ticket.subject}
-                            </Link>
-                            <StatusBadge status={ticket.status} />
-                        </li>
+                        <TicketCard key={ticket.id} ticket={ticket} />
                     ))}
                 </ul>
             </div>

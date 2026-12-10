@@ -4,6 +4,8 @@ namespace Database\Seeders;
 
 use App\Enums\TicketStatus;
 use App\Models\Company;
+use App\Models\Reply;
+use App\Models\Tag;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Services\TicketNumberGenerator;
@@ -47,6 +49,33 @@ class DemoSeeder extends Seeder
                     ]),
                 ]))
                 ->create();
+
+            $tags = collect(['Billing', 'Bug', 'Shipping', 'Account', 'Urgent', 'Feature request'])
+                ->map(fn (string $name) => Tag::factory()->create([
+                    'company_id' => $company->id,
+                    'name' => $name,
+                ]));
+
+            // Replies and tags for each ticket
+            $company->tickets()->each(function (Ticket $ticket) use ($agents, $tags) {
+                $replyCount = fake()->numberBetween(0, 4);
+
+                for ($i = 0; $i < $replyCount; $i++) {
+                    $isAgent = $i % 2 === 0;
+
+                    Reply::factory()->create([
+                        'company_id' => $ticket->company_id,
+                        'ticket_id' => $ticket->id,
+                        'user_id' => $isAgent ? $agents->random()->id : $ticket->customer_id,
+                        'created_at' => $ticket->created_at->copy()->addHours($i + 1),
+                    ]);
+                }
+
+                $ticket->tags()->attach(
+                    $tags->random(fake()->numberBetween(0, 2))->pluck('id')
+                );
+            });
         }
+
     }
 }
