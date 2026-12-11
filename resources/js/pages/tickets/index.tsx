@@ -1,19 +1,20 @@
 import { useState } from 'react';
 import { Head } from '@inertiajs/react';
-import { type BreadcrumbItem, type Ticket } from '@/types';
+import { type BreadcrumbItem, type Ticket, type Paginated } from '@/types';
 import { index } from '@/actions/App/Http/Controllers/TicketController';
 import TicketCard from '@/components/ticket-card';
+import Pagination from '@/components/pagination';
 
 type Props = {
-    tickets: Ticket[];
+    tickets: Paginated<Ticket>;
 };
 
 const breadcrumbs: BreadcrumbItem[] = [{ title: 'Tickets', href: index().url }];
 export default function TicketsIndex({ tickets }: Props) {
     const [showClosed, setShowClosed] = useState(true);
     const filteredTickets = showClosed
-        ? tickets
-        : tickets.filter((ticket) => ticket.status === 'open');
+        ? tickets.data
+        : tickets.data.filter((ticket) => ticket.status === 'open');
     return (
         <>
             <Head title="Tickets" />
@@ -41,6 +42,13 @@ export default function TicketsIndex({ tickets }: Props) {
                         <TicketCard key={ticket.id} ticket={ticket} />
                     ))}
                 </ul>
+
+                <Pagination
+                    links={tickets.links}
+                    from={tickets.from}
+                    to={tickets.to}
+                    total={tickets.total}
+                />
             </div>
         </>
     );
