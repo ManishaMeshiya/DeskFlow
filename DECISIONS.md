@@ -59,3 +59,45 @@ A log of the key technical choices in DeskFlow, why I made them, and the alterna
 **Why:** Adding a value is a code change rather than a migration. A database ENUM column needs an `ALTER TABLE` for every new value, which can lock large tables on MySQL and isn't supported natively by SQLite. With a cast, the enum is the single source of truth: the model always returns a typed enum, and the same cases can drive validation (`Rule::enum()`) and display labels.
 **Trade-off:** The database no longer rejects invalid values on its own, so every write has to go through the model cast or validation. Values written with raw SQL bypass that check.
 **Alternatives considered:** Native database ENUM columns; a lookup table (e.g. `statuses`) with a foreign key, which allows values to be managed at runtime but adds joins and is more than these fixed lists need.
+
+## 007 — Minimal `$fillable` on every model
+
+**Date:** Day 5
+**Decision:** `$fillable` lists only fields a user types into a form. `company_id`, `customer_id`, `role`, `status`, `priority` and `number` are set in code.
+**Why:** An allow-list protects new columns by default and stops users injecting tenant or role fields. Combined with `$request->validated()` for defense in depth.
+
+---
+
+## 008 — Share only selected fields with the frontend
+
+**Date:** Day 6
+**Decision:** Shared Inertia props use `only([...])` for the user and company instead of whole models. Expensive shared values are wrapped in closures.
+**Why:** Everything shared is visible in the browser. Sharing whole models would expose any new column automatically.
+**Note:** Flash toasts use the starter kit's existing Inertia flash event (`useFlashToast`) instead of a custom shared `flash` prop, to avoid duplicating an existing feature.
+
+---
+
+## 009 — Replies store their own `company_id` (denormalization)
+
+**Date:** Day 8
+**Decision:** The `replies` table stores `company_id`, even though it can be derived from the ticket.
+**Why:** Tenant scoping and company-wide queries work without joining `tickets`, which is faster and simpler.
+**Trade-off:** The same fact now lives in two places and could become inconsistent. Mitigation: `company_id` is never mass-assignable and is always set from the ticket in code (and automatically by the `BelongsToCompany` trait from Day 13).
+**Alternative:** `hasManyThrough(Reply::class, Ticket::class)`, which is always consistent but needs a join. I implemented it to learn the relationship; a plain `hasMany` would be the production choice.
+
+---
+
+## 010 — Ticket tags use a pivot table with timestamps
+
+**Date:** Day 8
+**Decision:** Tickets and tags are many-to-many through `tag_ticket` (Laravel's naming convention), with a composite primary key and pivot timestamps via `withTimestamps()`.
+**Why:** When a tag was added describes the link, not the ticket or the tag, so it belongs on the pivot. The composite key prevents duplicate tags. Extra pivot data (e.g. `added_by`) can be exposed with `withPivot()`.
+**Tenancy note:** The pivot has no `company_id`, so attached tag IDs must be validated to belong to the ticket's company.
+
+---
+
+## 011 — Relationships named by role, not by model
+
+**Date:** Day 8
+**Decision:** Relationships are named after the role a model plays: `customer()`, `assignee()`, `author()`, `submittedTickets()`, `assignedTickets()`, instead of `user()`.
+**Why:** One model often relates to another in several ways (a ticket has both a customer and an assignee from `users`), and role names make code read naturally: `$reply->author->name`.

@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Activity;
+use App\Models\Reply;
 use App\Models\Ticket;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -49,10 +51,20 @@ class TicketController extends Controller
      */
     public function show(Ticket $ticket): Response
     {
-        abort_unless($ticket->company_id === auth()->user()->company_id, 404);
+        abort_unless($ticket->company_id === Auth::user()->company_id, 404);
+
+        $activities = Activity::query()
+            ->where(function ($query) use ($ticket) {
+                $query->whereMorphedTo('subject', $ticket)
+                    ->orWhereHasMorph('subject', [Reply::class], fn ($q) => $q->where('ticket_id', $ticket->id));
+            })
+            ->with('causer:id,name')
+            ->oldest()
+            ->get(['id', 'event', 'description', 'properties', 'user_id', 'created_at']);
 
         return Inertia::render('tickets/show', [
             'ticket' => $ticket->only(['id', 'number', 'subject', 'body', 'status', 'priority', 'created_at']),
+            'activities' => $activities,
         ]);
     }
 

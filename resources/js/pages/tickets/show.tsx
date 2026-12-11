@@ -1,12 +1,14 @@
 import { Head, Link } from '@inertiajs/react';
-import { type BreadcrumbItem, type Ticket } from '@/types';
+import { Activity, type BreadcrumbItem, type Ticket } from '@/types';
 import { index, show } from '@/actions/App/Http/Controllers/TicketController';
+import ActivityTimeline from '@/components/activity-timeline';
 
 type Props = {
     ticket: Ticket;
+    activities: Activity[];
 };
 
-export default function TicketShow({ ticket }: Props) {
+export default function TicketShow({ ticket, activities }: Props) {
     return (
         <>
             <Head title={ticket.subject} />
@@ -19,6 +21,11 @@ export default function TicketShow({ ticket }: Props) {
                     {ticket.subject}
                 </h1>
                 <p className="text-muted-foreground">Status: {ticket.status}</p>
+
+                <section className="mt-8">
+                    <h2 className="mb-4 text-lg font-semibold">Activity</h2>
+                    <ActivityTimeline activities={activities} />
+                </section>
             </div>
         </>
     );

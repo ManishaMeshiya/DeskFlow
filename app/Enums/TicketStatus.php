@@ -23,4 +23,9 @@ enum TicketStatus: string
     {
         return in_array($this, [self::Open, self::Pending], true);
     }
+
+    public function isFinished(): bool
+    {
+        return in_array($this, [self::Resolved, self::Closed], true);
+    }
 }
