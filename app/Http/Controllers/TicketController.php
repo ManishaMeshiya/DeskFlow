@@ -22,7 +22,8 @@ class TicketController extends Controller
             ->with(['customer:id,name', 'assignee:id,name', 'latestReply', 'tags:id,name,color'])
             ->withCount('replies')
             ->latest()
-            ->paginate(10);
+            ->paginate(10)
+            ->withQueryString();
 
         return Inertia::render('tickets/index', [
             'tickets' => $tickets,

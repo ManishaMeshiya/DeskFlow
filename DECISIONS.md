@@ -101,3 +101,23 @@ A log of the key technical choices in DeskFlow, why I made them, and the alterna
 **Date:** Day 8
 **Decision:** Relationships are named after the role a model plays: `customer()`, `assignee()`, `author()`, `submittedTickets()`, `assignedTickets()`, instead of `user()`.
 **Why:** One model often relates to another in several ways (a ticket has both a customer and an assignee from `users`), and role names make code read naturally: `$reply->author->name`.
+
+---
+
+## 012 — Pagination links keep the current query string
+
+**Date:** Day 10
+**Decision:** The ticket list paginator uses `->paginate(25)->withQueryString()`.
+**Why:** By default, Laravel's pagination links contain only `?page=N`, so clicking "page 2" on a filtered list (`?status=open&priority=high`) silently drops the filters and shows unfiltered results while the UI still looks filtered. `withQueryString()` copies all current query parameters into every pagination link, so each page stays within the active filters. Added before filters exist (Day 11) to prevent the bug instead of discovering it later.
+**Alternative considered:** `->appends([...])`, which keeps only specific parameters. Useful when some URL parameters must not carry over between pages; not needed here.
+
+---
+
+## 013 — Lazy loading prevented outside production
+
+**Date:** Day 10
+**Decision:** `Model::preventLazyLoading(! app()->isProduction())` in `AppServiceProvider::boot()`. All list pages eager load relationships with `with()`, select only needed columns (including keys), and use `withCount()` for numbers instead of loading records.
+**Why:** N+1 queries are invisible in code review and grow with the data: the ticket list went from ~100 queries to a constant handful after eager loading. Throwing in development catches every accidental lazy load immediately.
+**Production behavior:** Not enabled in production, so a missed case slows a page instead of crashing it for users. A planned improvement is `handleLazyLoadingViolationUsing()` to log violations in production instead of ignoring them.
+**Measured result:** The ticket list runs a constant number of queries whether a page shows 25 or 100 tickets, which proves the N+1 is gone.
+**Related:** Offset pagination (`paginate()`) because agents need page numbers; `cursorPaginate()` is the alternative for infinite scroll, the public API or very large tables.
