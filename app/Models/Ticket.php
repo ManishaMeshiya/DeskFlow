@@ -5,6 +5,8 @@ namespace App\Models;
 use App\Enums\TicketPriority;
 use App\Enums\TicketStatus;
 use Database\Factories\TicketFactory;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -76,5 +78,60 @@ class Ticket extends Model
     public function attachments(): MorphMany
     {
         return $this->morphMany(Attachment::class, 'attachable');
+    }
+
+    /** @param  Builder<Ticket>  $query */
+    #[Scope]
+    protected function open(Builder $query): void
+    {
+        $query->where('status', TicketStatus::Open);
+    }
+
+    /** @param  Builder<Ticket>  $query */
+    #[Scope]
+    protected function status(Builder $query, TicketStatus $status): void
+    {
+        $query->where('status', $status);
+    }
+
+    /** @param  Builder<Ticket>  $query */
+    #[Scope]
+    protected function highPriority(Builder $query): void
+    {
+        $query->where('priority', TicketPriority::High);
+    }
+
+    /** @param  Builder<Ticket>  $query */
+    #[Scope]
+    protected function priority(Builder $query, TicketPriority $priority): void
+    {
+        $query->where('priority', $priority);
+    }
+
+    /** @param  Builder<Ticket>  $query */
+    #[Scope]
+    protected function assignedTo(Builder $query, User|int $agent): void
+    {
+        $query->where('assignee_id', $agent instanceof User ? $agent->id : $agent);
+    }
+
+    /** @param  Builder<Ticket>  $query */
+    #[Scope]
+    protected function unassigned(Builder $query): void
+    {
+        $query->whereNull('assignee_id');
+    }
+
+    /** @param  Builder<Ticket>  $query */
+    #[Scope]
+    protected function search(Builder $query, string $term): void
+    {
+        $term = trim($term);
+
+        $query->where(function (Builder $query) use ($term) {
+            $query->where('subject', 'like', "%{$term}%")
+                ->orWhere('number', 'like', "%{$term}%")
+                ->orWhereRelation('customer', 'name', 'like', "%{$term}%");
+        });
     }
 }

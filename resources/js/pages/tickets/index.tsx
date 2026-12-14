@@ -4,13 +4,24 @@ import { type BreadcrumbItem, type Ticket, type Paginated } from '@/types';
 import { index } from '@/actions/App/Http/Controllers/TicketController';
 import TicketCard from '@/components/ticket-card';
 import Pagination from '@/components/pagination';
+import TicketFilters, {
+    type TicketFilterValues,
+} from '@/components/ticket-filters';
 
 type Props = {
     tickets: Paginated<Ticket>;
+    filters: TicketFilterValues;
+    agents: { id: number; name: string }[];
+    statuses: { value: string; label: string }[];
 };
 
 const breadcrumbs: BreadcrumbItem[] = [{ title: 'Tickets', href: index().url }];
-export default function TicketsIndex({ tickets }: Props) {
+export default function TicketsIndex({
+    tickets,
+    filters,
+    agents,
+    statuses,
+}: Props) {
     const [showClosed, setShowClosed] = useState(true);
     const filteredTickets = showClosed
         ? tickets.data
@@ -18,7 +29,11 @@ export default function TicketsIndex({ tickets }: Props) {
     return (
         <>
             <Head title="Tickets" />
-
+            <TicketFilters
+                filters={filters}
+                statuses={statuses}
+                agents={agents}
+            />
             <div className="p-4">
                 <div className="mb-4 flex items-center justify-between">
                     <h1 className="text-2xl font-semibold">Tickets</h1>
