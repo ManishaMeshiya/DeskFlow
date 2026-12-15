@@ -47,6 +47,8 @@ class DemoSeeder extends Seeder
     {
         // 1. Company
         $company = Company::factory()->create($data);
+        $company->ticket_sequence = self::TICKETS_PER_COMPANY;
+        $company->save();
 
         // 2. People: one known owner, 10 agents, 50 customers
         User::factory()->owner()->forCompany($company)->create([

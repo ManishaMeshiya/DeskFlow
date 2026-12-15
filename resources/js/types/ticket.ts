@@ -32,4 +32,5 @@ export interface Ticket {
     latest_reply?: Reply | null;
     tags?: Tag[];
     replies_count?: number;
+    is_overdue: boolean;
 }

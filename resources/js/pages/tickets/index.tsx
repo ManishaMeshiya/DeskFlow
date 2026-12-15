@@ -7,6 +7,7 @@ import Pagination from '@/components/pagination';
 import TicketFilters, {
     type TicketFilterValues,
 } from '@/components/ticket-filters';
+import TicketSummary from '@/components/ticket-summary';
 
 type Props = {
     tickets: Paginated<Ticket>;
@@ -29,12 +30,14 @@ export default function TicketsIndex({
     return (
         <>
             <Head title="Tickets" />
-            <TicketFilters
-                filters={filters}
-                statuses={statuses}
-                agents={agents}
-            />
+
             <div className="p-4">
+                <TicketFilters
+                    filters={filters}
+                    statuses={statuses}
+                    agents={agents}
+                />
+                <TicketSummary tickets={tickets.data} />
                 <div className="mb-4 flex items-center justify-between">
                     <h1 className="text-2xl font-semibold">Tickets</h1>
 
