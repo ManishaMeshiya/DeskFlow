@@ -10,7 +10,6 @@ use App\Models\Activity;
 use App\Models\Reply;
 use App\Models\Ticket;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -24,7 +23,6 @@ class TicketController extends Controller
         $user = $request->user();
         $filters = $request->validated();
         $tickets = Ticket::query()
-            ->where('company_id', Auth::user()->company_id)
             ->when($filters['status'] ?? null, fn ($q, $status) => $q->status(TicketStatus::from($status)))
             ->when($filters['priority'] ?? null, fn ($q, $priority) => $q->priority(TicketPriority::from($priority)))
             ->when($filters['assignee'] ?? null, function ($q, $assignee) use ($user) {
@@ -86,8 +84,6 @@ class TicketController extends Controller
      */
     public function show(Ticket $ticket): Response
     {
-        abort_unless($ticket->company_id === Auth::user()->company_id, 404);
-
         $activities = Activity::query()
             ->where(function ($query) use ($ticket) {
                 $query->whereMorphedTo('subject', $ticket)

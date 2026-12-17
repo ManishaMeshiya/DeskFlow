@@ -2,13 +2,18 @@
 
 namespace App\Models;
 
+use App\Concerns\BelongsToCompany;
 use App\Enums\ActivityEvent;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\MassPrunable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 class Activity extends Model
 {
+    use BelongsToCompany, MassPrunable;
+
     protected $fillable = ['description', 'properties'];
 
     protected function casts(): array
@@ -51,5 +56,10 @@ class Activity extends Model
         $activity->save();
 
         return $activity;
+    }
+
+    public function prunable(): Builder
+    {
+        return static::query()->where('created_at', '<=', now()->subYear());
     }
 }

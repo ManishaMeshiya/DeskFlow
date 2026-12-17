@@ -24,7 +24,7 @@ class TicketObserver
             return;
         }
 
-        $sequence = DB::transaction(function () use ($ticket) {
+        [$sequence, $slug] = DB::transaction(function () use ($ticket) {
             $company = Company::query()
                 ->whereKey($ticket->company_id)
                 ->lockForUpdate()
@@ -32,12 +32,10 @@ class TicketObserver
 
             $company->increment('ticket_sequence');
 
-            return $company->ticket_sequence;
+            return [$company->ticket_sequence, $company->slug];
         });
 
-        $company = Company::find($ticket->company_id);
-
-        $ticket->number = $this->numbers->generate($company->slug, $sequence);
+        $ticket->number = $this->numbers->generate($slug, $sequence);
     }
 
     /**

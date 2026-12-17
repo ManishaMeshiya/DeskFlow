@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Concerns\BelongsToCompany;
 use App\Enums\TicketPriority;
 use App\Enums\TicketStatus;
 use App\Observers\TicketObserver;
@@ -11,6 +12,7 @@ use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Prunable;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -22,7 +24,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 class Ticket extends Model
 {
     /** @use HasFactory<TicketFactory> */
-    use HasFactory, SoftDeletes;
+    use BelongsToCompany, HasFactory, Prunable, SoftDeletes;
 
     protected $fillable = ['subject', 'body'];
 
@@ -34,12 +36,6 @@ class Ticket extends Model
             'first_responded_at' => 'datetime',
             'resolved_at' => 'datetime',
         ];
-    }
-
-    /** @return BelongsTo<Company, $this> */
-    public function company(): BelongsTo
-    {
-        return $this->belongsTo(Company::class);
     }
 
     /** @return BelongsTo<User, $this> */
@@ -137,5 +133,10 @@ class Ticket extends Model
                 ->orWhere('number', 'like', "%{$term}%")
                 ->orWhereRelation('customer', 'name', 'like', "%{$term}%");
         });
+    }
+
+    public function prunable(): Builder
+    {
+        return static::onlyTrashed()->where('deleted_at', '<=', now()->subDays(90));
     }
 }

@@ -121,3 +121,66 @@ A log of the key technical choices in DeskFlow, why I made them, and the alterna
 **Production behavior:** Not enabled in production, so a missed case slows a page instead of crashing it for users. A planned improvement is `handleLazyLoadingViolationUsing()` to log violations in production instead of ignoring them.
 **Measured result:** The ticket list runs a constant number of queries whether a page shows 25 or 100 tickets, which proves the N+1 is gone.
 **Related:** Offset pagination (`paginate()`) because agents need page numbers; `cursorPaginate()` is the alternative for infinite scroll, the public API or very large tables.
+
+---
+
+## 014 — URL-driven ticket filters with tenant-aware validation
+
+**Date:** Day 11
+**Decision:** Ticket filters (status, priority, assignee, search) live in the URL query string, are validated in `TicketIndexRequest`, and are applied with `when()` and local query scopes (`open()`, `status()`, `priority()`, `assignedTo()`, `unassigned()`, `search()`).
+**Why:** Filtered views survive refreshes, work with the Back button and can be shared as links. Scopes keep each business rule in one place.
+**Security:**
+
+- The assignee filter only accepts `me`, `unassigned` or an agent ID from the user's own company, so another company's agents can't be probed through the URL.
+- Every `orWhere` in search is grouped inside `where(function ...)`. Without grouping, `AND` binds tighter than `OR`, and the search condition would escape the tenant filter.
+- Column names are never taken from user input; sorting uses an allow-list.
+  **Frontend:** Filters call `router.get()` with `preserveState`, `preserveScroll` and `replace`. Search is debounced (300 ms) so typing sends one request instead of one per keystroke.
+
+---
+
+## 015 — TicketObserver: ticket numbers and automatic activity log
+
+**Date:** Day 12
+**Decision:** `TicketObserver` (registered with `#[ObservedBy]`):
+
+- `creating`: assigns the ticket number from a per-company `ticket_sequence`, incremented inside a transaction with the company row locked (`lockForUpdate()`).
+- `created` / `updated`: records activities for ticket creation, status changes (using `wasChanged()` and `getOriginal()`) and assignment changes.
+- `forceDeleted`: deletes the ticket's activities and attachments.
+  **Why:**
+- Reading "highest number + 1" causes duplicate numbers under concurrent requests. The row lock makes simultaneous requests wait their turn. Gaps from failed inserts are accepted; duplicates are not. The `unique(company_id, number)` index is the safety net.
+- Polymorphic relations have no database foreign key, so they can't cascade; cleanup must happen in code.
+- Activities are created through `Activity::record()`, one shared implementation used everywhere.
+  **Known limitation:** Model events don't fire for query-builder mass updates and deletes (`Ticket::where(...)->update()`), `DB::table()`, cascades, quiet saves or seeders using `WithoutModelEvents`. Bulk changes that need an activity log must process models individually (e.g. `lazyById()`).
+  **Consequence:** The seeder bypasses events, so it must set each company's `ticket_sequence` itself; otherwise the next real ticket would reuse an existing number.
+
+---
+
+## 016 — Soft deletes for tickets, with pruning
+
+**Date:** Day 12
+**Decision:** Tickets use `SoftDeletes`. Retention rules:
+
+- Soft-deleted tickets are permanently removed after 90 days (`Prunable`).
+- Activities are removed after one year (`MassPrunable`).
+  `php artisan model:prune` will run daily (scheduled in Week 4).
+  **Why:** Accidental deletions are recoverable and deleted records remain available for audits, while pruning keeps tables from growing forever and supports data-retention requirements.
+  **Trade-off:** `Prunable` on tickets is slower but fires `forceDeleted`, so the observer removes activities and attachments. `MassPrunable` on activities is much faster but fires no events, which is fine because nothing is attached to an activity. Using `MassPrunable` on tickets would leave orphaned polymorphic rows.
+  **Watch out for:** soft deletes don't trigger foreign key cascades; route model binding excludes trashed tickets unless `withTrashed()` is used; unique indexes still include deleted rows.
+
+---
+
+## 017 — Single-database multi-tenancy enforced by a global scope
+
+**Date:** Day 13
+**Decision:** All tenant-owned models (`Ticket`, `Reply`, `Tag`, `Activity`, `Attachment`) use the `BelongsToCompany` trait, which:
+
+- adds `TenantScope`, a global scope filtering every Eloquent query by the current company (using `qualifyColumn()` to avoid ambiguous columns in joins);
+- fills `company_id` automatically on `creating`.
+  The current company lives in `CurrentCompany`, bound as **scoped** in the container.
+  **Why single database:** simplest and cheapest, easy cross-tenant reporting, fits many small companies. Isolation now no longer depends on remembering a `where` in every query.
+  **Fail closed:** during web requests with no current company, the scope returns no rows instead of all rows. In the console (seeders, Tinker, migrations) it doesn't filter. Queue workers also run in the console, so every queued job must set the company explicitly (Week 4).
+  **Why scoped:** one instance per request or job, reset afterwards, so a tenant's context can never leak into the next request under Octane or queue workers.
+  **404 not 403:** route model binding goes through the scope, so another company's ticket returns 404, revealing nothing about its existence. Manual `abort_unless` checks were removed.
+  **Not covered by the scope (handled explicitly):** `unique`/`exists` validation rules (use `Rule::unique()->where('company_id', ...)`), `DB::table()` and raw SQL, `withoutGlobalScope()` calls (security-sensitive, must be justified), Scout indexes, cache keys, broadcast channels, queued jobs, and the `tag_ticket` pivot.
+  **Not on `User`:** the scope reads the company from the logged-in user, so scoping `User` would create an infinite loop. Users are isolated through relationships.
+  **Alternatives considered:** database per tenant (stancl/tenancy) for the strongest isolation and per-tenant backups, at the cost of migrating every database and harder cross-tenant reporting; schema per tenant (PostgreSQL). A hybrid with dedicated databases for enterprise customers is the likely path if needed.

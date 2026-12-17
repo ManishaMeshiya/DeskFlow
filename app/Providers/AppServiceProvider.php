@@ -6,6 +6,7 @@ use App\Models\Reply;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Services\TicketNumberGenerator;
+use App\Tenancy\CurrentCompany;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -22,6 +23,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(TicketNumberGenerator::class);
+        $this->app->scoped(CurrentCompany::class);
     }
 
     /**
