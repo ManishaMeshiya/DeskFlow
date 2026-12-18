@@ -2,6 +2,23 @@ export type TicketStatus = 'open' | 'pending' | 'resolved' | 'closed';
 
 export type TicketPriority = 'low' | 'medium' | 'high';
 
+export type UserSummary = {
+    id: number;
+    name: string;
+};
+
+export type Tag = {
+    id: number;
+    name: string;
+    color: string;
+};
+
+export type Reply = {
+    id: number;
+    body: string;
+    created_at: string;
+};
+
 export interface Ticket {
     id: number;
     number: string | null;
@@ -10,4 +27,10 @@ export interface Ticket {
     status: TicketStatus;
     priority: TicketPriority | null;
     created_at: string;
+    customer?: UserSummary;
+    assignee?: UserSummary | null;
+    latest_reply?: Reply | null;
+    tags?: Tag[];
+    replies_count?: number;
+    is_overdue: boolean;
 }
