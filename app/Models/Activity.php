@@ -14,7 +14,7 @@ class Activity extends Model
 {
     use BelongsToCompany, MassPrunable;
 
-    protected $fillable = ['description', 'properties'];
+    protected $fillable = ['event', 'description', 'properties'];
 
     protected function casts(): array
     {
