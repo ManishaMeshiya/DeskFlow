@@ -192,3 +192,23 @@ A log of the key technical choices in DeskFlow, why I made them, and the alterna
 **Date:** Day 14
 **Decision:** Public sign-up creates company owners only. A new user gets the database default role (`customer`) until onboarding, where `CreateCompany` creates their company and makes them its Owner. Agents join through invitations (Day 17), and customers join through the ticket portal.
 **Why:** Each kind of user enters through a different path, and each path decides the role in code. `role` is never mass-assignable, so a registration request can't choose its own role (for example by sending `role=owner` or `role=agent`).
+
+---
+
+## 019 — Google sign-in with Socialite, linked safely to existing accounts
+
+**Date:** Day 16
+**Decision:** Users can sign in with Google through Laravel Socialite. `ResolveGoogleUser` finds the account in this order:
+
+1. By Google ID, if the account is already linked.
+2. By email, but only when Google reports the email as verified.
+3. Otherwise, a new account is created.
+
+If a matching local account has an unverified email, its password is removed before the Google ID is linked. New Google users are created with a verified email and no password, and go through onboarding like any other new owner (see 018).
+**Why:**
+
+- **Google ID first:** the ID never changes, while a user can change the email on their Google account.
+- **Verified emails only:** matching on an unverified email would let anyone who adds someone else's address to a Google account take over that person's account.
+- **Pre-hijacking protection:** an attacker can register with a victim's email before the victim does and set a password. If that account were linked to Google as it is, the attacker's password would still work after the real owner signs in with Google. An unverified email means nobody proved they own it, so the password is removed and only the person who just proved it through Google gets in.
+- **`google_id` is never mass-assignable,** so a request can't link an account to a Google ID it doesn't control.
+  **Trade-off:** Google sign-in bypasses the app's own two-factor authentication. This is accepted because Google provides its own 2FA and account protection.
