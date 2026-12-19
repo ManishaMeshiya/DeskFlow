@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import { login } from '@/routes';
 import { store } from '@/routes/register';
+import GoogleSignInButton from '@/components/google-sign-in-button';
 
 type Props = {
     passwordRules: string;
@@ -110,6 +111,14 @@ export default function Register({ passwordRules }: Props) {
                     </>
                 )}
             </Form>
+
+            <div className="my-4 flex items-center gap-3 text-xs text-muted-foreground">
+                <div className="h-px flex-1 bg-border" />
+                or
+                <div className="h-px flex-1 bg-border" />
+            </div>
+
+            <GoogleSignInButton />
         </>
     );
 }
