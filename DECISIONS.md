@@ -184,3 +184,11 @@ A log of the key technical choices in DeskFlow, why I made them, and the alterna
   **Not covered by the scope (handled explicitly):** `unique`/`exists` validation rules (use `Rule::unique()->where('company_id', ...)`), `DB::table()` and raw SQL, `withoutGlobalScope()` calls (security-sensitive, must be justified), Scout indexes, cache keys, broadcast channels, queued jobs, and the `tag_ticket` pivot.
   **Not on `User`:** the scope reads the company from the logged-in user, so scoping `User` would create an infinite loop. Users are isolated through relationships.
   **Alternatives considered:** database per tenant (stancl/tenancy) for the strongest isolation and per-tenant backups, at the cost of migrating every database and harder cross-tenant reporting; schema per tenant (PostgreSQL). A hybrid with dedicated databases for enterprise customers is the likely path if needed.
+
+---
+
+## 018 — Self-registration is for company owners
+
+**Date:** Day 14
+**Decision:** Public sign-up creates company owners only. A new user gets the database default role (`customer`) until onboarding, where `CreateCompany` creates their company and makes them its Owner. Agents join through invitations (Day 17), and customers join through the ticket portal.
+**Why:** Each kind of user enters through a different path, and each path decides the role in code. `role` is never mass-assignable, so a registration request can't choose its own role (for example by sending `role=owner` or `role=agent`).

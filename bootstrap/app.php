@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\EnsureCompanyIsActive;
+use App\Http\Middleware\EnsureUserHasCompany;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
 use Illuminate\Foundation\Application;
@@ -20,6 +21,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->alias([
             'company.active' => EnsureCompanyIsActive::class,
+            'has.company' => EnsureUserHasCompany::class,
         ]);
         $middleware->web(append: [
             HandleAppearance::class,

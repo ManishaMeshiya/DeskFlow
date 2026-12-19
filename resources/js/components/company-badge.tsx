@@ -5,9 +5,9 @@ export default function CompanyBadge() {
 
     return (
         <div className="flex items-center gap-2">
-            {company.logo_path ? (
+            {company.logo_url ? (
                 <img
-                    src={company.logo_path}
+                    src={company.logo_url}
                     alt={company.name}
                     className="size-7 rounded-md object-cover"
                 />
