@@ -63,4 +63,14 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     {
         return $this->belongsTo(Company::class);
     }
+
+    public function isOwner(): bool
+    {
+        return $this->role === UserRole::Owner;
+    }
+
+    public function isStaff(): bool
+    {
+        return in_array($this->role, [UserRole::Owner, UserRole::Agent], true);
+    }
 }

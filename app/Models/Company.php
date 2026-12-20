@@ -45,4 +45,10 @@ class Company extends Model
     {
         return $this->hasManyThrough(Reply::class, Ticket::class);
     }
+
+    /** @return HasMany<Invitation, $this> */
+    public function invitations(): HasMany
+    {
+        return $this->hasMany(Invitation::class);
+    }
 }

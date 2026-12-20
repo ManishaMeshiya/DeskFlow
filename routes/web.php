@@ -1,7 +1,10 @@
 <?php
 
+use App\Http\Controllers\AcceptInvitationController;
 use App\Http\Controllers\Auth\GoogleAuthController;
 use App\Http\Controllers\OnboardingController;
+use App\Http\Controllers\TeamController;
+use App\Http\Controllers\TeamInvitationController;
 use App\Http\Controllers\TicketController;
 use Illuminate\Support\Facades\Route;
 
@@ -20,8 +23,16 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::middleware(['has.company', 'company.active'])->group(function () {
         Route::inertia('dashboard', 'dashboard')->name('dashboard');
         Route::resource('tickets', TicketController::class);
+        Route::get('team', [TeamController::class, 'index'])->name('team.index');
+        Route::post('team/invitations', [TeamInvitationController::class, 'store'])->name('team.invitations.store');
+        Route::delete('team/invitations/{invitation}', [TeamInvitationController::class, 'destroy'])->name('team.invitations.destroy');
     });
 
+});
+
+Route::middleware('signed')->group(function () {
+    Route::get('invitations/{invitation}', [AcceptInvitationController::class, 'show'])->name('invitations.show');
+    Route::post('invitations/{invitation}', [AcceptInvitationController::class, 'store'])->name('invitations.accept');
 });
 
 require __DIR__.'/settings.php';
