@@ -212,3 +212,24 @@ If a matching local account has an unverified email, its password is removed bef
 - **Pre-hijacking protection:** an attacker can register with a victim's email before the victim does and set a password. If that account were linked to Google as it is, the attacker's password would still work after the real owner signs in with Google. An unverified email means nobody proved they own it, so the password is removed and only the person who just proved it through Google gets in.
 - **`google_id` is never mass-assignable,** so a request can't link an account to a Google ID it doesn't control.
   **Trade-off:** Google sign-in bypasses the app's own two-factor authentication. This is accepted because Google provides its own 2FA and account protection.
+
+---
+
+## 020 — Authorization with TicketPolicy and gates, enforced on the server
+
+**Date:** Day 18
+**Decision:** Ticket permissions live in `TicketPolicy`; app-wide permissions that aren't tied to a model are gates (`manage-team`, `manage-billing`) in `GateServiceProvider`.
+
+- **Customers** see only their own tickets.
+- **Staff** (agents and owners) see every ticket in their company and can update and assign them.
+- **Only owners** can delete, restore or force delete tickets, and manage the team and billing.
+
+**Why:**
+
+- **Company check in every policy method:** each method also checks that the ticket belongs to the user's company (`sameCompany()`), even though `TenantScope` already filters queries (see 017). If a query ever skips the scope (a `withoutGlobalScope()` call, a missed job context), the policy still refuses. Neither layer relies on the other.
+- **404 instead of 403 when a denial would reveal a record:** `view()` uses `Response::denyAsNotFound()` for another company's ticket and for another customer's ticket, so probing ticket IDs reveals nothing, matching the tenant scope's behavior. A plain 403 with a message is used only when the user can already see the ticket (for example, an agent trying to delete one).
+- **`visibleTo()` mirrors `view()`:** the ticket list uses the `visibleTo($user)` scope, which applies the same rule as `view()` (staff see everything, customers only rows where they are the customer). A ticket appears in the list exactly when its detail page opens, so the list never links to a page that returns 404 and never hides a ticket the user may open. If one rule changes, the other must change with it.
+- **`can` props are for display only:** permissions are sent to React as `can` props (`create` on the list page, `update` / `assign` / `delete` on the detail page, and `manageTeam` / `manageBilling` in the shared props) so the UI can hide buttons and links the user can't use. Hiding a button isn't security: anyone can send the request directly, so every controller action still calls `Gate::authorize()`.
+
+**Not done yet:** there's no `before()` super-admin bypass. If one is added, it must apply only to platform staff (DeskFlow employees), never to a company's owner, because a `before()` that returns `true` skips every check, including the company check, and would let a company owner act on other companies' tickets.
+**Alternatives considered:** Role checks inline in controllers (`abort_unless($user->isOwner(), 403)`), which scatter rules and are easy to forget on a new action; a permissions package (spatie/laravel-permission), which is more than three fixed roles need.
