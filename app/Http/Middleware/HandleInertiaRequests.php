@@ -51,6 +51,10 @@ class HandleInertiaRequests extends Middleware
                         ? Storage::disk('public')->url($user->company->logo_path)
                         : null,
                 ] : null,
+                'can' => fn () => $user ? [
+                    'manageTeam' => $user->can('manage-team'),
+                    'manageBilling' => $user->can('manage-billing'),
+                ] : null,
             ],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];

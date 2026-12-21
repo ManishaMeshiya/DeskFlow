@@ -18,6 +18,10 @@ export type Company = {
 export type Auth = {
     user: User;
     company: Company | null;
+    can: {
+        manageTeam: boolean;
+        manageBilling: boolean;
+    } | null;
 };
 
 export type Passkey = {

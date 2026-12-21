@@ -17,7 +17,7 @@ class StoreInvitationRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return $this->user()->isOwner();
+        return $this->user()->can('manage-team');
     }
 
     protected function prepareForValidation(): void

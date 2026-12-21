@@ -8,6 +8,7 @@ use App\Http\Requests\StoreInvitationRequest;
 use App\Models\Invitation;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate as FacadesGate;
 use Inertia\Inertia;
 
 class TeamInvitationController extends Controller
@@ -27,7 +28,7 @@ class TeamInvitationController extends Controller
 
     public function destroy(Request $request, Invitation $invitation): RedirectResponse
     {
-        abort_unless($request->user()->isOwner(), 403);
+        FacadesGate::authorize('manage-team');
 
         $invitation->delete();
 

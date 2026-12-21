@@ -22,7 +22,7 @@ class TeamController extends Controller
             'invitations' => $user->isOwner()
                 ? $company->invitations()->pending()->latest()->get(['id', 'email', 'role', 'expires_at'])
                 : [],
-            'canInvite' => $user->isOwner(),
+            'canInvite' => $user->can('manage-team'),
         ]);
     }
 }

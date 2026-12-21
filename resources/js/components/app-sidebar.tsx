@@ -1,5 +1,7 @@
-import { Link } from '@inertiajs/react';
-import { BookOpen, FolderGit2, LayoutGrid, Users } from 'lucide-react';
+import { Link, usePage } from '@inertiajs/react';
+import { BookOpen, FolderGit2, LayoutGrid, Ticket, Users } from 'lucide-react';
+import { index as teamIndex } from '@/actions/App/Http/Controllers/TeamController';
+import { index as ticketsIndex } from '@/actions/App/Http/Controllers/TicketController';
 import AppLogo from '@/components/app-logo';
 import { NavFooter } from '@/components/nav-footer';
 import { NavMain } from '@/components/nav-main';
@@ -15,19 +17,6 @@ import {
 } from '@/components/ui/sidebar';
 import { dashboard } from '@/routes';
 import type { NavItem } from '@/types';
-import { index as ticketsIndex } from '@/actions/App/Http/Controllers/TicketController';
-import { Ticket } from 'lucide-react';
-import { index as teamIndex } from '@/actions/App/Http/Controllers/TeamController';
-
-const mainNavItems: NavItem[] = [
-    {
-        title: 'Dashboard',
-        href: dashboard(),
-        icon: LayoutGrid,
-    },
-    { title: 'Tickets', href: ticketsIndex(), icon: Ticket },
-    { title: 'Team', href: teamIndex(), icon: Users },
-];
 
 const footerNavItems: NavItem[] = [
     {
@@ -43,6 +32,20 @@ const footerNavItems: NavItem[] = [
 ];
 
 export function AppSidebar() {
+    const { auth } = usePage().props;
+
+    const mainNavItems: NavItem[] = [
+        {
+            title: 'Dashboard',
+            href: dashboard(),
+            icon: LayoutGrid,
+        },
+        { title: 'Tickets', href: ticketsIndex(), icon: Ticket },
+        ...(auth.can?.manageTeam
+            ? [{ title: 'Team', href: teamIndex(), icon: Users }]
+            : []),
+    ];
+
     return (
         <Sidebar collapsible="icon" variant="inset">
             <SidebarHeader>
