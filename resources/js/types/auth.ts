@@ -21,6 +21,7 @@ export type Auth = {
     can: {
         manageTeam: boolean;
         manageBilling: boolean;
+        manageApiTokens: boolean;
     } | null;
 };
 

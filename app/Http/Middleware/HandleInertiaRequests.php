@@ -54,6 +54,7 @@ class HandleInertiaRequests extends Middleware
                 'can' => fn () => $user ? [
                     'manageTeam' => $user->can('manage-team'),
                     'manageBilling' => $user->can('manage-billing'),
+                    'manageApiTokens' => $user->can('manage-api-tokens'),
                 ] : null,
             ],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',

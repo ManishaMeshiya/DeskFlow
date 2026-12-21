@@ -233,3 +233,24 @@ If a matching local account has an unverified email, its password is removed bef
 
 **Not done yet:** there's no `before()` super-admin bypass. If one is added, it must apply only to platform staff (DeskFlow employees), never to a company's owner, because a `before()` that returns `true` skips every check, including the company check, and would let a company owner act on other companies' tickets.
 **Alternatives considered:** Role checks inline in controllers (`abort_unless($user->isOwner(), 403)`), which scatter rules and are easy to forget on a new action; a permissions package (spatie/laravel-permission), which is more than three fixed roles need.
+
+---
+
+## 021 — Public REST API with Sanctum API tokens
+
+**Date:** Day 19
+**Decision:** A versioned REST API under `/api/v1` (list, view and create tickets), authenticated with Sanctum API tokens. Owners create tokens on the API tokens settings page (`manage-api-tokens` gate).
+
+- **Tokens:** Sanctum stores only a hash of each token. The plain-text token is flashed to the session for one request and shown once right after creation; after that it can't be shown again, only revoked.
+- **Abilities:** each token gets `tickets:read`, `tickets:write` or both, checked per route with the `abilities` middleware. Tokens expire after one year.
+- **Contract:** versioned controllers, requests and resources (`Api\V1`), so a future `v2` can change the response shape without breaking existing integrations. Every response goes through an API Resource: relationships appear only when eager loaded (`whenLoaded`), dates are ISO 8601, and internal fields (priority, category, assignee, first response time) are sent only to staff.
+
+**Why:**
+
+- **API tokens, not SPA mode:** the Inertia app already uses session cookies, so Sanctum's SPA mode adds nothing. The API is for server-to-server integrations, which need a bearer token rather than a cookie.
+- **Tokens belong to the owner who created them:** a request made with a token is authenticated as that user, so `TenantScope`, `TicketPolicy` and the existing actions (`CreateTicket`) work unchanged, with no separate API permission model to keep in sync (see 017 and 020).
+- **Resources instead of returning models:** as with the Inertia props (see 008), a new database column never reaches API clients unless it's added to a resource on purpose.
+
+**Trade-off:** a token is tied to the person who created it. If that owner leaves the company or their account is deleted, every integration using their tokens stops working. The planned fix is a per-company service account that owns integration tokens.
+**Known limitation:** customers are users with a single `company_id`, so the same person can't be a customer of two companies. Creating a ticket through the API for an email that belongs to another company is rejected with a validation error. The planned fix is a separate `contacts` table for customers, keeping `users` for staff.
+**Alternatives considered:** Laravel Passport (full OAuth2 server), which is the path if third-party apps ever need to act on behalf of DeskFlow users; Sanctum SPA mode, which only suits a first-party frontend on the same domain.

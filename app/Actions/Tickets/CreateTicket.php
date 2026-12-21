@@ -2,6 +2,7 @@
 
 namespace App\Actions\Tickets;
 
+use App\Enums\TicketStatus;
 use App\Models\Ticket;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -19,6 +20,7 @@ class CreateTicket
                 'body' => $data['body'],
             ]);
             $ticket->customer_id = $customer->id;
+            $ticket->status = TicketStatus::Open;
             $ticket->save();   // observer: number (creating) + "opened" activity (created)
 
             if (! empty($data['tag_ids'])) {

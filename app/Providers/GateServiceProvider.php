@@ -12,5 +12,6 @@ class GateServiceProvider extends ServiceProvider
     {
         Gate::define('manage-billing', fn (User $user) => $user->isOwner());
         Gate::define('manage-team', fn (User $user) => $user->isOwner());
+        Gate::define('manage-api-tokens', fn (User $user) => $user->isOwner());
     }
 }
