@@ -15,6 +15,7 @@ class Company extends Model
     use HasFactory;
 
     protected $fillable = ['name', 'slug', 'logo_path'];
+
     protected $hidden = ['slack_webhook_url'];
 
     protected function casts(): array
