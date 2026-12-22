@@ -1,6 +1,9 @@
 import { Head, Link } from '@inertiajs/react';
 import { index as teamIndex } from '@/actions/App/Http/Controllers/TeamController';
-import { destroy } from '@/actions/App/Http/Controllers/TeamInvitationController';
+import {
+    destroy,
+    resend,
+} from '@/actions/App/Http/Controllers/TeamInvitationController';
 import InviteTeammateDialog from '@/components/invite-teammate-dialog';
 
 type Member = {
@@ -85,6 +88,15 @@ export default function TeamIndex({ members, invitations, canInvite }: Props) {
                                         className="text-sm text-red-600 hover:underline"
                                     >
                                         Cancel
+                                    </Link>
+                                    <Link
+                                        href={resend(invitation.id)}
+                                        method="post"
+                                        as="button"
+                                        preserveScroll
+                                        className="text-sm hover:underline"
+                                    >
+                                        Resend
                                     </Link>
                                 </li>
                             ))}

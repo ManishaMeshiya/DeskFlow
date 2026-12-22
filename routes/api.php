@@ -5,7 +5,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')
     ->name('api.v1.')
-    ->middleware('auth:sanctum')
+    ->middleware(['auth:sanctum', 'throttle:api'])
     ->group(function () {
         Route::get('tickets', [TicketController::class, 'index'])
             ->middleware('abilities:tickets:read')->name('tickets.index');

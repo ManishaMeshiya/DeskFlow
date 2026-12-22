@@ -22,12 +22,16 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::middleware(['has.company', 'company.active'])->group(function () {
         Route::inertia('dashboard', 'dashboard')->name('dashboard');
-        Route::resource('tickets', TicketController::class);
         Route::get('team', [TeamController::class, 'index'])->name('team.index');
         Route::post('team/invitations', [TeamInvitationController::class, 'store'])->name('team.invitations.store');
         Route::delete('team/invitations/{invitation}', [TeamInvitationController::class, 'destroy'])->name('team.invitations.destroy');
+        Route::post('team/invitations/{invitation}/resend', [TeamInvitationController::class, 'resend'])->name('team.invitations.resend');
 
+        Route::resource('tickets', TicketController::class)->except('store');
         Route::post('tickets/{ticket}/assign-to-me', [TicketController::class, 'assignToMe'])->name('tickets.assign-to-me');
+        Route::post('tickets', [TicketController::class, 'store'])
+            ->middleware('throttle:tickets')
+            ->name('tickets.store');
     });
 
 });

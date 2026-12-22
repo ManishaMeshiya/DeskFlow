@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Tickets\CreateTicket;
 use App\Enums\TicketPriority;
 use App\Enums\TicketStatus;
 use App\Enums\UserRole;
@@ -73,17 +74,30 @@ class TicketController extends Controller
     /**
      * Show the form for creating a new resource.
      */
-    public function create(): void
+    public function create(): Response
     {
-        //
+        Gate::authorize('create', Ticket::class);
+
+        return Inertia::render('tickets/create');
     }
 
     /**
      * Store a newly created resource in storage.
      */
-    public function store(Request $request): void
+    public function store(Request $request, CreateTicket $createTicket): RedirectResponse
     {
-        //
+        Gate::authorize('create', Ticket::class);
+
+        $validated = $request->validate([
+            'subject' => ['required', 'string', 'max:150'],
+            'body' => ['required', 'string', 'min:10', 'max:10000'],
+        ]);
+
+        $ticket = $createTicket->handle($request->user(), $validated);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => "Ticket {$ticket->number} created."]);
+
+        return redirect()->route('tickets.show', $ticket);
     }
 
     /**

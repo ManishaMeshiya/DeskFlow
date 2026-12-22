@@ -33,7 +33,7 @@ export default function TicketShow({ ticket, activities, can }: Props) {
     return (
         <>
             <Head title={ticket.subject} />
-            <div className="flex gap-2">
+            <div className="flex gap-2 p-4">
                 {can.assign && (
                     <Link
                         href={assignToMe(ticket.id)}

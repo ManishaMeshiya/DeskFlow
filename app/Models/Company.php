@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\CompanyPlan;
 use Database\Factories\CompanyFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -19,6 +20,7 @@ class Company extends Model
     {
         return [
             'is_active' => 'boolean',
+            'plan' => CompanyPlan::class,
         ];
     }
 

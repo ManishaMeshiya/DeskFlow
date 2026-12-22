@@ -254,3 +254,26 @@ If a matching local account has an unverified email, its password is removed bef
 **Trade-off:** a token is tied to the person who created it. If that owner leaves the company or their account is deleted, every integration using their tokens stops working. The planned fix is a per-company service account that owns integration tokens.
 **Known limitation:** customers are users with a single `company_id`, so the same person can't be a customer of two companies. Creating a ticket through the API for an email that belongs to another company is rejected with a validation error. The planned fix is a separate `contacts` table for customers, keeping `users` for staff.
 **Alternatives considered:** Laravel Passport (full OAuth2 server), which is the path if third-party apps ever need to act on behalf of DeskFlow users; Sanctum SPA mode, which only suits a first-party frontend on the same domain.
+
+---
+
+## 022 — Rate limiting by plan, token, user and company
+
+**Date:** Day 20
+**Decision:** Companies have a `plan` (`Free` or `Pro`), stored as a string column with an enum cast (see 006). Each plan's limits are defined on the `CompanyPlan` enum (`apiRequestsPerMinute()`: 60 for Free, 1,000 for Pro). Named limiters live in `RateLimitServiceProvider`:
+
+- **API (`throttle:api`):** each token is limited to its plan's requests per minute, keyed by a SHA-1 hash of the bearer token. A second limit caps the whole company at three times that rate, keyed by `company_id`. Over the limit, the API returns a JSON 429 with a `retry_after` value.
+- **Web ticket submissions (`throttle:tickets`):** 5 per minute per user, or 20 per minute per IP address when there's no logged-in user. The route is currently behind `auth`, so the per-IP limit is a fallback for a future public submission form.
+- **Invitation resends:** 3 per hour for each company and email address, using `RateLimiter::attempt()` in `TeamInvitationController::resend()`. Over the limit, the owner sees a toast saying how many minutes to wait.
+
+**Why:**
+
+- **Limits on the enum:** each plan's numbers are kept in one place, so a new plan or a changed limit is a single edit. On Day 34, Stripe will set each company's plan, and the limits will follow without changes to the limiter code.
+- **Per token, not per user:** one owner can create several tokens for different integrations. Keying by token means one runaway integration can't use up the quota of the others. The token is hashed so the raw secret never appears as a cache key.
+- **Company-wide cap:** without it, a company could get around the per-token limit by creating more tokens. The cap limits the total load one company can put on the app.
+- **Per user for web submissions:** users at one office often share an IP address, so a per-IP limit would block colleagues for one person's actions. IP is used only when there's no user to key by.
+- **`RateLimiter::attempt()` for resends:** the limit is about a specific invitation (company and email), not the route. Keying by the email address stops an owner from flooding one inbox, which also protects the app's sending reputation, without blocking resends to other people.
+
+**Trade-off:** counters live in the default cache store, which is currently the database. Every limited request adds cache reads and writes, and counters aren't shared reliably if the cache isn't shared across servers. They move to Redis on Day 22.
+**Not done yet:** app-level limiting doesn't protect against large-scale attacks (DDoS), because each request still reaches PHP before it's rejected. Limiting at the edge (Cloudflare, Nginx `limit_req`) is the planned extra layer in front of the app.
+**Alternatives considered:** one global limit per IP for everything, which punishes shared offices and doesn't separate plans; storing limits in a database table or config, which is more flexible than two fixed plans need until billing exists.

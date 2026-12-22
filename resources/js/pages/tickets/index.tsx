@@ -1,7 +1,6 @@
-import { useState } from 'react';
-import { Head } from '@inertiajs/react';
+import { Head, Link } from '@inertiajs/react';
 import { type BreadcrumbItem, type Ticket, type Paginated } from '@/types';
-import { index } from '@/actions/App/Http/Controllers/TicketController';
+import { create, index } from '@/actions/App/Http/Controllers/TicketController';
 import TicketCard from '@/components/ticket-card';
 import Pagination from '@/components/pagination';
 import TicketFilters, {
@@ -9,11 +8,16 @@ import TicketFilters, {
 } from '@/components/ticket-filters';
 import TicketSummary from '@/components/ticket-summary';
 
+type TicketPermissions = {
+    create: boolean;
+};
+
 type Props = {
     tickets: Paginated<Ticket>;
     filters: TicketFilterValues;
     agents: { id: number; name: string }[];
     statuses: { value: string; label: string }[];
+    can: TicketPermissions;
 };
 
 const breadcrumbs: BreadcrumbItem[] = [{ title: 'Tickets', href: index().url }];
@@ -22,11 +26,9 @@ export default function TicketsIndex({
     filters,
     agents,
     statuses,
+    can,
 }: Props) {
-    const [showClosed, setShowClosed] = useState(true);
-    const filteredTickets = showClosed
-        ? tickets.data
-        : tickets.data.filter((ticket) => ticket.status === 'open');
+    const filteredTickets = tickets.data;
     return (
         <>
             <Head title="Tickets" />
@@ -41,14 +43,14 @@ export default function TicketsIndex({
                 <div className="mb-4 flex items-center justify-between">
                     <h1 className="text-2xl font-semibold">Tickets</h1>
 
-                    <button
-                        onClick={() => setShowClosed((previous) => !previous)}
-                        className="rounded-md border px-3 py-1.5 text-sm hover:bg-accent"
-                    >
-                        {showClosed
-                            ? 'Hide closed Tickets'
-                            : 'Show all Tickets'}
-                    </button>
+                    {can.create && (
+                        <Link
+                            href={create()}
+                            className="h-9 rounded-md bg-primary px-4 text-sm leading-9 text-primary-foreground"
+                        >
+                            New ticket
+                        </Link>
+                    )}
                 </div>
 
                 {filteredTickets.length === 0 && (
