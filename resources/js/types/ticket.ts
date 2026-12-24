@@ -19,6 +19,11 @@ export type Reply = {
     created_at: string;
 };
 
+export type Assignee = {
+    id: number;
+    name: string;
+};
+
 export interface Ticket {
     id: number;
     number: string | null;

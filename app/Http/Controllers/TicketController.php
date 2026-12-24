@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Tickets\ClaimTicket;
 use App\Actions\Tickets\CreateTicket;
 use App\Enums\TicketPriority;
 use App\Enums\TicketStatus;
@@ -119,10 +120,12 @@ class TicketController extends Controller
         return Inertia::render('tickets/show', [
             'ticket' => $ticket->only(['id', 'number', 'subject', 'body', 'status', 'priority', 'created_at']),
             'activities' => $activities,
+            'assignee' => $ticket->assignee?->only(['id', 'name']),
             'can' => [
                 'update' => $user->can('update', $ticket),
                 'assign' => $user->can('assign', $ticket),
                 'delete' => $user->can('delete', $ticket),
+                'claim' => $user->can('assign', $ticket) && $ticket->assignee_id === null,
             ],
         ]);
     }
@@ -165,6 +168,21 @@ class TicketController extends Controller
         $ticket->save();   // the observer records an "assigned" activity (Day 12)
 
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Ticket assigned to you.']);
+
+        return back();
+    }
+
+    public function claim(Request $request, Ticket $ticket, ClaimTicket $claimTicket): RedirectResponse
+    {
+        Gate::authorize('assign', $ticket);   // staff of this company (Day 18 policy)
+
+        $takenBy = $claimTicket->handle($ticket, $request->user());
+
+        if ($takenBy !== null) {
+            return back()->withErrors(['claim' => "{$takenBy} already claimed this ticket."]);
+        }
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'You claimed this ticket.']);
 
         return back();
     }

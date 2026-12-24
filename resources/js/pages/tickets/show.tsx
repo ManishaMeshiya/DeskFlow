@@ -1,5 +1,5 @@
-import { Head, Link, router } from '@inertiajs/react';
-import { Activity, type BreadcrumbItem, type Ticket } from '@/types';
+import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Activity, Assignee, type BreadcrumbItem, type Ticket } from '@/types';
 import {
     index,
     show,
@@ -7,20 +7,31 @@ import {
     destroy,
 } from '@/actions/App/Http/Controllers/TicketController';
 import ActivityTimeline from '@/components/activity-timeline';
+import ClaimTicketButton from '@/components/claim-ticket-button';
 
 type TicketPermissions = {
     update: boolean;
     assign: boolean;
     delete: boolean;
+    claim: boolean;
 };
 
 type Props = {
     ticket: Ticket;
+    assignee: Assignee;
     activities: Activity[];
     can: TicketPermissions;
 };
 
-export default function TicketShow({ ticket, activities, can }: Props) {
+export default function TicketShow({
+    ticket,
+    activities,
+    can,
+    assignee,
+}: Props) {
+    const { auth } = usePage().props;
+    const isMine = assignee?.id === auth.user?.id;
+    const isUnassigned = !assignee;
     function deleteTicket() {
         if (
             confirm(
@@ -34,16 +45,32 @@ export default function TicketShow({ ticket, activities, can }: Props) {
         <>
             <Head title={ticket.subject} />
             <div className="flex gap-2 p-4">
-                {can.assign && (
+                {/* Unassigned → Claim */}
+                {isUnassigned && can.claim && (
+                    <ClaimTicketButton
+                        ticketId={ticket.id}
+                        assigneeName={null}
+                    />
+                )}
+
+                {/* Assigned to someone else → Reassign to me */}
+                {!isUnassigned && !isMine && can.assign && (
                     <Link
                         href={assignToMe(ticket.id)}
                         method="post"
                         as="button"
                         preserveScroll
-                        className="h-9 rounded-md border px-3 text-sm hover:bg-accent"
+                        className="h-9 rounded-md border px-3 text-sm"
                     >
-                        Assign to me
+                        Reassign to me
                     </Link>
+                )}
+
+                {/* Assigned to me → just show it */}
+                {isMine && (
+                    <span className="inline-flex h-9 items-center rounded-md border px-3 text-sm text-muted-foreground">
+                        Assigned to you
+                    </span>
                 )}
 
                 {can.delete && (

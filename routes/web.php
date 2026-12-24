@@ -32,6 +32,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('tickets', [TicketController::class, 'store'])
             ->middleware('throttle:tickets')
             ->name('tickets.store');
+        Route::post('tickets/{ticket}/claim', [TicketController::class, 'claim'])->name('tickets.claim');
     });
 
 });
