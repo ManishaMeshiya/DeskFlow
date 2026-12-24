@@ -277,3 +277,27 @@ If a matching local account has an unverified email, its password is removed bef
 **Trade-off:** counters live in the default cache store, which is currently the database. Every limited request adds cache reads and writes, and counters aren't shared reliably if the cache isn't shared across servers. They move to Redis on Day 22.
 **Not done yet:** app-level limiting doesn't protect against large-scale attacks (DDoS), because each request still reaches PHP before it's rejected. Limiting at the edge (Cloudflare, Nginx `limit_req`) is the planned extra layer in front of the app.
 **Alternatives considered:** one global limit per IP for everything, which punishes shared offices and doesn't separate plans; storing limits in a database table or config, which is more flexible than two fixed plans need until billing exists.
+
+---
+
+## 023 — Redis for cache, sessions and queues; lock-protected ticket claiming
+
+**Date:** Day 22
+**Decision:** Cache, sessions and queues move from the database to Redis. The `predis` client is used locally and `phpredis` in production. The cache uses its own Redis database (`REDIS_CACHE_DB`, database 1), separate from sessions and queues (database 0).
+**Why:**
+
+- **Redis over the database:** rate-limit counters (see 022), sessions and queued jobs are read and written on almost every request. Redis keeps them in memory, so they stop adding load to the main database, and all app servers share one store, so rate limits and locks work across servers.
+- **Separate cache database:** `php artisan cache:clear` empties the whole Redis database the cache uses. With the cache in its own database, clearing it can't log users out or delete queued jobs.
+- **`predis` locally, `phpredis` in production:** `predis` is pure PHP and needs no extension, so local setup stays simple. `phpredis` is a compiled extension and is faster, which matters in production.
+
+**Production note:** Redis evicts keys when it runs out of memory if an eviction policy is set. Losing a cache entry is fine; losing a queued job or a session isn't. Queues (and sessions) therefore need either a separate Redis instance from the cache, or a `noeviction` policy on the instance they share.
+
+**Ticket claiming:** `ClaimTicket` takes a `Cache::lock()` per ticket (`ticket:{id}:claim`, 10 seconds), then reloads the ticket inside the lock and checks that it's still unassigned before saving. If the lock is already held, or the ticket already has an assignee, the claim is refused and the agent is told who has it.
+
+- **Why re-read inside the lock:** the ticket loaded by route model binding may be out of date by the time the lock is acquired. Without `refresh()`, two agents could both see "unassigned" and both save, with the second silently overwriting the first.
+- **Why a lock instead of a single update:** claiming is expected to grow (notifying the customer, posting to Slack, syncing with integrations). Everything inside the lock runs for one agent at a time, so new steps can be added without new race conditions.
+- **Simpler alternative:** an atomic conditional update, `Ticket::whereKey($id)->whereNull('assignee_id')->update([...])`, and checking whether one row changed. It needs no lock and no Redis, and is the better choice if claiming stays a single write. It bypasses model events, though, so the observer wouldn't record the assignment activity (see 015).
+
+**Claim button:** the button uses React's `useOptimistic` to show "Claimed by you" immediately while the request runs. The server stays the source of truth: when the request finishes, React replaces the optimistic value with the assignee from the new page props. If the claim was refused, that value is the previous one, so the UI rolls back on its own and a toast says who already has the ticket. The `can.claim` prop only hides the button; the controller still authorizes every claim (see 020).
+
+**Alternatives considered:** keeping the database cache driver, which works for one server but adds load to the main database and makes locks slower; Memcached, which supports locks but not queues, so it would mean running two stores.
