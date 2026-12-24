@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Enums\ActivityEvent;
+use App\Enums\CompanyPlan;
 use App\Enums\TicketStatus;
 use App\Models\Activity;
 use App\Models\Company;
@@ -49,6 +50,11 @@ class DemoSeeder extends Seeder
         $company = Company::factory()->create($data);
         $company->ticket_sequence = self::TICKETS_PER_COMPANY;
         $company->save();
+
+        if ($company->slug === 'solemate') {
+            $company->plan = CompanyPlan::Pro;
+            $company->save();
+        }
 
         // 2. People: one known owner, 10 agents, 50 customers
         User::factory()->owner()->forCompany($company)->create([

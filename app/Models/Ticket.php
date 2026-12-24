@@ -139,4 +139,13 @@ class Ticket extends Model
     {
         return static::onlyTrashed()->where('deleted_at', '<=', now()->subDays(90));
     }
+
+    /** @param  Builder<Ticket>  $query */
+    #[Scope]
+    protected function visibleTo(Builder $query, User $user): void
+    {
+        if (! $user->isStaff()) {
+            $query->where('customer_id', $user->id);
+        }
+    }
 }

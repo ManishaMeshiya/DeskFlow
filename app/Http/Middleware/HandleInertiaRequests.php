@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
@@ -42,7 +43,19 @@ class HandleInertiaRequests extends Middleware
             'name' => config('app.name'),
             'auth' => [
                 'user' => $user?->only(['id', 'name', 'email', 'avatar', 'role', 'email_verified_at']),
-                'company' => fn () => $user?->company?->only(['id', 'name', 'slug', 'logo_path']),
+                'company' => fn () => $user?->company ? [
+                    'id' => $user->company->id,
+                    'name' => $user->company->name,
+                    'slug' => $user->company->slug,
+                    'logo_url' => $user->company->logo_path
+                        ? Storage::disk('public')->url($user->company->logo_path)
+                        : null,
+                ] : null,
+                'can' => fn () => $user ? [
+                    'manageTeam' => $user->can('manage-team'),
+                    'manageBilling' => $user->can('manage-billing'),
+                    'manageApiTokens' => $user->can('manage-api-tokens'),
+                ] : null,
             ],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];

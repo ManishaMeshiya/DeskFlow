@@ -12,12 +12,17 @@ export type Company = {
     id: number;
     name: string;
     slug: string;
-    logo_path?: string;
+    logo_url?: string;
 };
 
 export type Auth = {
     user: User;
     company: Company | null;
+    can: {
+        manageTeam: boolean;
+        manageBilling: boolean;
+        manageApiTokens: boolean;
+    } | null;
 };
 
 export type Passkey = {

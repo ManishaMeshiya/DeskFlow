@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Company;
 use App\Models\User;
 
 test('guests are redirected to the login page', function () {
@@ -7,8 +8,16 @@ test('guests are redirected to the login page', function () {
     $response->assertRedirect(route('login'));
 });
 
-test('authenticated users can visit the dashboard', function () {
+test('users without a company are redirected to onboarding', function () {
     $user = User::factory()->create();
+    $this->actingAs($user);
+
+    $response = $this->get(route('dashboard'));
+    $response->assertRedirect(route('onboarding.create'));
+});
+
+test('users with a company can visit the dashboard', function () {
+    $user = User::factory()->forCompany(Company::factory()->create())->create();
     $this->actingAs($user);
 
     $response = $this->get(route('dashboard'));

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Tickets\CreateTicket;
 use App\Enums\TicketPriority;
 use App\Enums\TicketStatus;
 use App\Enums\UserRole;
@@ -9,7 +10,9 @@ use App\Http\Requests\TicketIndexRequest;
 use App\Models\Activity;
 use App\Models\Reply;
 use App\Models\Ticket;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -20,6 +23,7 @@ class TicketController extends Controller
      */
     public function index(TicketIndexRequest $request): Response
     {
+        Gate::authorize('viewAny', Ticket::class);
         $user = $request->user();
         $filters = $request->validated();
         $tickets = Ticket::query()
@@ -34,6 +38,7 @@ class TicketController extends Controller
             })
             ->when($filters['search'] ?? null, fn ($q, $term) => $q->search($term))
             ->select(['id', 'number', 'subject', 'status', 'priority', 'customer_id', 'assignee_id', 'created_at'])
+            ->visibleTo($user)
             ->with(
                 ['customer:id,name',
                     'assignee:id,name',
@@ -60,30 +65,48 @@ class TicketController extends Controller
                 'value' => $s->value,
                 'label' => $s->label(),
             ]),
+            'can' => [
+                'create' => $user->can('create', Ticket::class),
+            ],
         ]);
     }
 
     /**
      * Show the form for creating a new resource.
      */
-    public function create(): void
+    public function create(): Response
     {
-        //
+        Gate::authorize('create', Ticket::class);
+
+        return Inertia::render('tickets/create');
     }
 
     /**
      * Store a newly created resource in storage.
      */
-    public function store(Request $request): void
+    public function store(Request $request, CreateTicket $createTicket): RedirectResponse
     {
-        //
+        Gate::authorize('create', Ticket::class);
+
+        $validated = $request->validate([
+            'subject' => ['required', 'string', 'max:150'],
+            'body' => ['required', 'string', 'min:10', 'max:10000'],
+        ]);
+
+        $ticket = $createTicket->handle($request->user(), $validated);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => "Ticket {$ticket->number} created."]);
+
+        return redirect()->route('tickets.show', $ticket);
     }
 
     /**
      * Display the specified resource.
      */
-    public function show(Ticket $ticket): Response
+    public function show(Ticket $ticket, Request $request): Response
     {
+        Gate::authorize('view', $ticket);
+        $user = $request->user();
         $activities = Activity::query()
             ->where(function ($query) use ($ticket) {
                 $query->whereMorphedTo('subject', $ticket)
@@ -96,6 +119,11 @@ class TicketController extends Controller
         return Inertia::render('tickets/show', [
             'ticket' => $ticket->only(['id', 'number', 'subject', 'body', 'status', 'priority', 'created_at']),
             'activities' => $activities,
+            'can' => [
+                'update' => $user->can('update', $ticket),
+                'assign' => $user->can('assign', $ticket),
+                'delete' => $user->can('delete', $ticket),
+            ],
         ]);
     }
 
@@ -118,8 +146,26 @@ class TicketController extends Controller
     /**
      * Remove the specified resource from storage.
      */
-    public function destroy(string $id): void
+    public function destroy(Ticket $ticket): RedirectResponse
     {
-        //
+        Gate::authorize('delete', $ticket);
+
+        $ticket->delete();
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => "Ticket {$ticket->number} deleted."]);
+
+        return redirect()->route('tickets.index');
+    }
+
+    public function assignToMe(Request $request, Ticket $ticket)
+    {
+        Gate::authorize('assign', $ticket);
+
+        $ticket->assignee_id = $request->user()->id;
+        $ticket->save();   // the observer records an "assigned" activity (Day 12)
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Ticket assigned to you.']);
+
+        return back();
     }
 }

@@ -184,3 +184,96 @@ A log of the key technical choices in DeskFlow, why I made them, and the alterna
   **Not covered by the scope (handled explicitly):** `unique`/`exists` validation rules (use `Rule::unique()->where('company_id', ...)`), `DB::table()` and raw SQL, `withoutGlobalScope()` calls (security-sensitive, must be justified), Scout indexes, cache keys, broadcast channels, queued jobs, and the `tag_ticket` pivot.
   **Not on `User`:** the scope reads the company from the logged-in user, so scoping `User` would create an infinite loop. Users are isolated through relationships.
   **Alternatives considered:** database per tenant (stancl/tenancy) for the strongest isolation and per-tenant backups, at the cost of migrating every database and harder cross-tenant reporting; schema per tenant (PostgreSQL). A hybrid with dedicated databases for enterprise customers is the likely path if needed.
+
+---
+
+## 018 — Self-registration is for company owners
+
+**Date:** Day 14
+**Decision:** Public sign-up creates company owners only. A new user gets the database default role (`customer`) until onboarding, where `CreateCompany` creates their company and makes them its Owner. Agents join through invitations (Day 17), and customers join through the ticket portal.
+**Why:** Each kind of user enters through a different path, and each path decides the role in code. `role` is never mass-assignable, so a registration request can't choose its own role (for example by sending `role=owner` or `role=agent`).
+
+---
+
+## 019 — Google sign-in with Socialite, linked safely to existing accounts
+
+**Date:** Day 16
+**Decision:** Users can sign in with Google through Laravel Socialite. `ResolveGoogleUser` finds the account in this order:
+
+1. By Google ID, if the account is already linked.
+2. By email, but only when Google reports the email as verified.
+3. Otherwise, a new account is created.
+
+If a matching local account has an unverified email, its password is removed before the Google ID is linked. New Google users are created with a verified email and no password, and go through onboarding like any other new owner (see 018).
+**Why:**
+
+- **Google ID first:** the ID never changes, while a user can change the email on their Google account.
+- **Verified emails only:** matching on an unverified email would let anyone who adds someone else's address to a Google account take over that person's account.
+- **Pre-hijacking protection:** an attacker can register with a victim's email before the victim does and set a password. If that account were linked to Google as it is, the attacker's password would still work after the real owner signs in with Google. An unverified email means nobody proved they own it, so the password is removed and only the person who just proved it through Google gets in.
+- **`google_id` is never mass-assignable,** so a request can't link an account to a Google ID it doesn't control.
+  **Trade-off:** Google sign-in bypasses the app's own two-factor authentication. This is accepted because Google provides its own 2FA and account protection.
+
+---
+
+## 020 — Authorization with TicketPolicy and gates, enforced on the server
+
+**Date:** Day 18
+**Decision:** Ticket permissions live in `TicketPolicy`; app-wide permissions that aren't tied to a model are gates (`manage-team`, `manage-billing`) in `GateServiceProvider`.
+
+- **Customers** see only their own tickets.
+- **Staff** (agents and owners) see every ticket in their company and can update and assign them.
+- **Only owners** can delete, restore or force delete tickets, and manage the team and billing.
+
+**Why:**
+
+- **Company check in every policy method:** each method also checks that the ticket belongs to the user's company (`sameCompany()`), even though `TenantScope` already filters queries (see 017). If a query ever skips the scope (a `withoutGlobalScope()` call, a missed job context), the policy still refuses. Neither layer relies on the other.
+- **404 instead of 403 when a denial would reveal a record:** `view()` uses `Response::denyAsNotFound()` for another company's ticket and for another customer's ticket, so probing ticket IDs reveals nothing, matching the tenant scope's behavior. A plain 403 with a message is used only when the user can already see the ticket (for example, an agent trying to delete one).
+- **`visibleTo()` mirrors `view()`:** the ticket list uses the `visibleTo($user)` scope, which applies the same rule as `view()` (staff see everything, customers only rows where they are the customer). A ticket appears in the list exactly when its detail page opens, so the list never links to a page that returns 404 and never hides a ticket the user may open. If one rule changes, the other must change with it.
+- **`can` props are for display only:** permissions are sent to React as `can` props (`create` on the list page, `update` / `assign` / `delete` on the detail page, and `manageTeam` / `manageBilling` in the shared props) so the UI can hide buttons and links the user can't use. Hiding a button isn't security: anyone can send the request directly, so every controller action still calls `Gate::authorize()`.
+
+**Not done yet:** there's no `before()` super-admin bypass. If one is added, it must apply only to platform staff (DeskFlow employees), never to a company's owner, because a `before()` that returns `true` skips every check, including the company check, and would let a company owner act on other companies' tickets.
+**Alternatives considered:** Role checks inline in controllers (`abort_unless($user->isOwner(), 403)`), which scatter rules and are easy to forget on a new action; a permissions package (spatie/laravel-permission), which is more than three fixed roles need.
+
+---
+
+## 021 — Public REST API with Sanctum API tokens
+
+**Date:** Day 19
+**Decision:** A versioned REST API under `/api/v1` (list, view and create tickets), authenticated with Sanctum API tokens. Owners create tokens on the API tokens settings page (`manage-api-tokens` gate).
+
+- **Tokens:** Sanctum stores only a hash of each token. The plain-text token is flashed to the session for one request and shown once right after creation; after that it can't be shown again, only revoked.
+- **Abilities:** each token gets `tickets:read`, `tickets:write` or both, checked per route with the `abilities` middleware. Tokens expire after one year.
+- **Contract:** versioned controllers, requests and resources (`Api\V1`), so a future `v2` can change the response shape without breaking existing integrations. Every response goes through an API Resource: relationships appear only when eager loaded (`whenLoaded`), dates are ISO 8601, and internal fields (priority, category, assignee, first response time) are sent only to staff.
+
+**Why:**
+
+- **API tokens, not SPA mode:** the Inertia app already uses session cookies, so Sanctum's SPA mode adds nothing. The API is for server-to-server integrations, which need a bearer token rather than a cookie.
+- **Tokens belong to the owner who created them:** a request made with a token is authenticated as that user, so `TenantScope`, `TicketPolicy` and the existing actions (`CreateTicket`) work unchanged, with no separate API permission model to keep in sync (see 017 and 020).
+- **Resources instead of returning models:** as with the Inertia props (see 008), a new database column never reaches API clients unless it's added to a resource on purpose.
+
+**Trade-off:** a token is tied to the person who created it. If that owner leaves the company or their account is deleted, every integration using their tokens stops working. The planned fix is a per-company service account that owns integration tokens.
+**Known limitation:** customers are users with a single `company_id`, so the same person can't be a customer of two companies. Creating a ticket through the API for an email that belongs to another company is rejected with a validation error. The planned fix is a separate `contacts` table for customers, keeping `users` for staff.
+**Alternatives considered:** Laravel Passport (full OAuth2 server), which is the path if third-party apps ever need to act on behalf of DeskFlow users; Sanctum SPA mode, which only suits a first-party frontend on the same domain.
+
+---
+
+## 022 — Rate limiting by plan, token, user and company
+
+**Date:** Day 20
+**Decision:** Companies have a `plan` (`Free` or `Pro`), stored as a string column with an enum cast (see 006). Each plan's limits are defined on the `CompanyPlan` enum (`apiRequestsPerMinute()`: 60 for Free, 1,000 for Pro). Named limiters live in `RateLimitServiceProvider`:
+
+- **API (`throttle:api`):** each token is limited to its plan's requests per minute, keyed by a SHA-1 hash of the bearer token. A second limit caps the whole company at three times that rate, keyed by `company_id`. Over the limit, the API returns a JSON 429 with a `retry_after` value.
+- **Web ticket submissions (`throttle:tickets`):** 5 per minute per user, or 20 per minute per IP address when there's no logged-in user. The route is currently behind `auth`, so the per-IP limit is a fallback for a future public submission form.
+- **Invitation resends:** 3 per hour for each company and email address, using `RateLimiter::attempt()` in `TeamInvitationController::resend()`. Over the limit, the owner sees a toast saying how many minutes to wait.
+
+**Why:**
+
+- **Limits on the enum:** each plan's numbers are kept in one place, so a new plan or a changed limit is a single edit. On Day 34, Stripe will set each company's plan, and the limits will follow without changes to the limiter code.
+- **Per token, not per user:** one owner can create several tokens for different integrations. Keying by token means one runaway integration can't use up the quota of the others. The token is hashed so the raw secret never appears as a cache key.
+- **Company-wide cap:** without it, a company could get around the per-token limit by creating more tokens. The cap limits the total load one company can put on the app.
+- **Per user for web submissions:** users at one office often share an IP address, so a per-IP limit would block colleagues for one person's actions. IP is used only when there's no user to key by.
+- **`RateLimiter::attempt()` for resends:** the limit is about a specific invitation (company and email), not the route. Keying by the email address stops an owner from flooding one inbox, which also protects the app's sending reputation, without blocking resends to other people.
+
+**Trade-off:** counters live in the default cache store, which is currently the database. Every limited request adds cache reads and writes, and counters aren't shared reliably if the cache isn't shared across servers. They move to Redis on Day 22.
+**Not done yet:** app-level limiting doesn't protect against large-scale attacks (DDoS), because each request still reaches PHP before it's rejected. Limiting at the edge (Cloudflare, Nginx `limit_req`) is the planned extra layer in front of the app.
+**Alternatives considered:** one global limit per IP for everything, which punishes shared offices and doesn't separate plans; storing limits in a database table or config, which is more flexible than two fixed plans need until billing exists.
