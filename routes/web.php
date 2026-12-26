@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AcceptInvitationController;
+use App\Http\Controllers\AttachmentController;
 use App\Http\Controllers\Auth\GoogleAuthController;
 use App\Http\Controllers\OnboardingController;
 use App\Http\Controllers\TeamController;
@@ -33,6 +34,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
             ->middleware('throttle:tickets')
             ->name('tickets.store');
         Route::post('tickets/{ticket}/claim', [TicketController::class, 'claim'])->name('tickets.claim');
+
+        Route::get('attachments/{attachment}/{variant?}', [AttachmentController::class, 'show'])
+            ->whereIn('variant', ['original', 'thumbnail'])
+            ->name('attachments.show');
     });
 
 });

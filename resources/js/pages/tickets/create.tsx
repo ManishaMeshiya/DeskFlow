@@ -4,7 +4,15 @@ import { useRateLimit } from '@/hooks/use-rate-limit';
 
 export default function TicketsCreate() {
     const secondsLeft = useRateLimit();
-    const form = useForm({ subject: '', body: '' });
+    const form = useForm<{
+        subject: string;
+        body: string;
+        attachment: File | null;
+    }>({
+        subject: '',
+        body: '',
+        attachment: null,
+    });
 
     function submit(e: React.FormEvent) {
         e.preventDefault();
@@ -61,6 +69,31 @@ export default function TicketsCreate() {
                         {form.errors.body && (
                             <p className="mt-1 text-sm text-red-600">
                                 {form.errors.body}
+                            </p>
+                        )}
+                    </div>
+                    <div>
+                        <label
+                            htmlFor="attachment"
+                            className="mb-1 block text-sm font-medium"
+                        >
+                            Attachment (optional)
+                        </label>
+                        <input
+                            id="attachment"
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp,application/pdf"
+                            onChange={(e) =>
+                                form.setData(
+                                    'attachment',
+                                    e.target.files?.[0] ?? null,
+                                )
+                            }
+                            className="text-sm"
+                        />
+                        {form.errors.attachment && (
+                            <p className="mt-1 text-sm text-red-600">
+                                {form.errors.attachment}
                             </p>
                         )}
                     </div>

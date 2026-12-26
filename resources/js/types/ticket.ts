@@ -24,6 +24,15 @@ export type Assignee = {
     name: string;
 };
 
+export type AttachmentItem = {
+    id: number;
+    name: string;
+    is_image: boolean;
+    status: 'pending' | 'processed' | 'failed';
+    url: string;
+    thumbnail_url: string | null;
+};
+
 export interface Ticket {
     id: number;
     number: string | null;

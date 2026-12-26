@@ -1,5 +1,11 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { Activity, Assignee, type BreadcrumbItem, type Ticket } from '@/types';
+import {
+    Activity,
+    Assignee,
+    AttachmentItem,
+    type BreadcrumbItem,
+    type Ticket,
+} from '@/types';
 import {
     index,
     show,
@@ -8,6 +14,7 @@ import {
 } from '@/actions/App/Http/Controllers/TicketController';
 import ActivityTimeline from '@/components/activity-timeline';
 import ClaimTicketButton from '@/components/claim-ticket-button';
+import AttachmentList from '@/components/attachment-list';
 
 type TicketPermissions = {
     update: boolean;
@@ -20,6 +27,7 @@ type Props = {
     ticket: Ticket;
     assignee: Assignee;
     activities: Activity[];
+    attachments: AttachmentItem[];
     can: TicketPermissions;
 };
 
@@ -28,6 +36,7 @@ export default function TicketShow({
     activities,
     can,
     assignee,
+    attachments,
 }: Props) {
     const { auth } = usePage().props;
     const isMine = assignee?.id === auth.user?.id;
@@ -87,6 +96,7 @@ export default function TicketShow({
                 <Link href={index()} className="text-sm hover:underline">
                     ← Back to tickets
                 </Link>
+                <AttachmentList attachments={attachments} />
                 <h1 className="mt-2 text-2xl font-semibold">
                     {ticket.subject}
                 </h1>

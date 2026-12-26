@@ -301,3 +301,35 @@ If a matching local account has an unverified email, its password is removed bef
 **Claim button:** the button uses React's `useOptimistic` to show "Claimed by you" immediately while the request runs. The server stays the source of truth: when the request finishes, React replaces the optimistic value with the assignee from the new page props. If the claim was refused, that value is the previous one, so the UI rolls back on its own and a toast says who already has the ticket. The `can.claim` prop only hides the button; the controller still authorizes every claim (see 020).
 
 **Alternatives considered:** keeping the database cache driver, which works for one server but adds load to the main database and makes locks slower; Memcached, which supports locks but not queues, so it would mean running two stores.
+
+---
+
+## 024 — Background jobs on Redis queues, private attachments, delayed skeletons
+
+**Date:** Day 23
+**Decision:** Slow work runs in queued jobs on Redis (see 023). The first ones are `ProcessAttachment`, which shrinks uploaded images to at most 1,600 px and creates a 300 × 300 thumbnail, and the `TeamInvitation` email. Every job follows the same rules:
+
+- **Tenant context:** every job that touches tenant data sets the current company through the `SetCurrentCompany` job middleware, and clears it again in a `finally` block when the job ends.
+- **After commit:** jobs that depend on data written in a transaction are only queued once the transaction commits (`ShouldQueueAfterCommit`, the class-level form of `afterCommit()`).
+- **Failure handling:** each job sets `tries`, `backoff` and `timeout`, and has a `failed()` method. `ProcessAttachment` runs 3 times at most, waiting 10 and then 60 seconds between tries, times out after 60 seconds, and marks the attachment `failed` and logs a warning when it gives up.
+- **Idempotent, and unique where duplicates are possible:** running a job twice must give the same result as running it once. `ProcessAttachment` is also `ShouldBeUnique`, keyed by attachment ID for 10 minutes, so the same file can't be queued twice at once.
+- **`retry_after` above the longest timeout:** the Redis queue's `retry_after` (90 seconds) stays higher than the longest job `timeout` (60 seconds).
+
+**Why:**
+
+- **Tenant context in the middleware:** queue workers run in the console, where `TenantScope` doesn't filter (see 017). Without a company set, a job's queries would see every company's data. The middleware puts the company setup in one place instead of at the top of every `handle()` method, and the job stores only the company ID it needs.
+- **Scoped binding as a second layer:** `CurrentCompany` is bound as `scoped`, so Laravel also discards it between jobs. If a job ever skipped the middleware's cleanup, the next job still starts with no company, and gets no rows rather than the previous company's rows.
+- **After commit:** a job queued inside a transaction can be picked up by a worker before the transaction commits. The worker then can't find the attachment, or processes data that's later rolled back. Waiting for the commit means the job only ever sees saved data.
+- **Idempotent:** queues deliver jobs at least once. A worker can crash after finishing the work but before reporting success, and the job runs again. `ProcessAttachment` is safe to repeat: scaling down an image that's already small enough changes nothing, and the thumbnail is overwritten with the same result.
+- **`retry_after` above the timeout:** if a job is still running when `retry_after` passes, the queue assumes the worker died and hands the job to another worker, so it runs twice at the same time. Keeping `retry_after` higher means the timeout always stops a stuck job first. Any new job with a longer timeout must raise `retry_after` too.
+
+**Ticket attachments:** files are stored on the private `local` disk (`storage/app/private`), never on the public disk. They're served only through `AttachmentController`, which checks the `view` permission of `TicketPolicy` for the attachment's ticket before streaming the file (see 020). Uploads are limited to PNG, JPEG, WebP and PDF, up to 5 MB.
+
+- **Why:** a file on the public disk can be downloaded by anyone who has its URL, with no login and no tenant check. Going through a controller means a customer can only open attachments on their own tickets, and another company's attachment returns 404 like the ticket itself.
+- **Trade-off:** every download goes through PHP instead of the web server, which is slower. Temporary signed URLs, or a private S3 bucket with pre-signed URLs, are the next step if downloads become heavy.
+
+**Loading skeletons:** the ticket list shows skeleton cards only when a visit takes longer than 200 ms (the `useInertiaLoading` hook).
+
+- **Why:** most visits finish in under 200 ms. Showing a skeleton for those would make the page flash between the skeleton and the real content, which looks slower than showing nothing.
+
+**Alternatives considered:** processing images during the upload request, which is simpler but makes the user wait and can hit the request timeout on large files; a database queue, which works but adds load to the main database (see 023); passing the company to each job's `handle()` method instead of a middleware, which works until one job forgets.

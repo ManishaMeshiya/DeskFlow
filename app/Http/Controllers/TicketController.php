@@ -9,10 +9,12 @@ use App\Enums\TicketStatus;
 use App\Enums\UserRole;
 use App\Http\Requests\TicketIndexRequest;
 use App\Models\Activity;
+use App\Models\Attachment;
 use App\Models\Reply;
 use App\Models\Ticket;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -24,6 +26,7 @@ class TicketController extends Controller
      */
     public function index(TicketIndexRequest $request): Response
     {
+        sleep(3);
         Gate::authorize('viewAny', Ticket::class);
         $user = $request->user();
         $filters = $request->validated();
@@ -92,9 +95,14 @@ class TicketController extends Controller
         $validated = $request->validate([
             'subject' => ['required', 'string', 'max:150'],
             'body' => ['required', 'string', 'min:10', 'max:10000'],
+            'attachment' => ['nullable', 'file', 'mimes:png,jpg,jpeg,webp,pdf', 'max:5120'],
         ]);
 
-        $ticket = $createTicket->handle($request->user(), $validated);
+        $ticket = $createTicket->handle(
+            $request->user(),
+            Arr::only($validated, ['subject', 'body']),
+            $request->file('attachment'),
+        );
 
         Inertia::flash('toast', ['type' => 'success', 'message' => "Ticket {$ticket->number} created."]);
 
@@ -121,6 +129,16 @@ class TicketController extends Controller
             'ticket' => $ticket->only(['id', 'number', 'subject', 'body', 'status', 'priority', 'created_at']),
             'activities' => $activities,
             'assignee' => $ticket->assignee?->only(['id', 'name']),
+            'attachments' => $ticket->attachments()
+                ->get(['id', 'original_name', 'mime_type', 'status', 'thumbnail_path'])
+                ->map(fn (Attachment $a) => [
+                    'id' => $a->id,
+                    'name' => $a->original_name,
+                    'is_image' => str_starts_with($a->mime_type, 'image/'),
+                    'status' => $a->status,
+                    'url' => route('attachments.show', $a),
+                    'thumbnail_url' => $a->thumbnail_path ? route('attachments.show', [$a, 'thumbnail']) : null,
+                ]),
             'can' => [
                 'update' => $user->can('update', $ticket),
                 'assign' => $user->can('assign', $ticket),
