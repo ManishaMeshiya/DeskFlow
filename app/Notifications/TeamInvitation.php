@@ -18,7 +18,9 @@ class TeamInvitation extends Notification implements ShouldQueueAfterCommit
     public function __construct(
         public Invitation $invitation,
         public string $url,
-    ) {}
+    ) {
+        $this->onQueue('mail');
+    }
 
     /**
      * Get the notification's delivery channels.

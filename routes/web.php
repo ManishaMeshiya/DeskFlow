@@ -8,6 +8,7 @@ use App\Http\Controllers\TeamController;
 use App\Http\Controllers\TeamInvitationController;
 use App\Http\Controllers\TicketBulkCloseController;
 use App\Http\Controllers\TicketController;
+use App\Http\Controllers\TicketReplyController;
 use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'welcome')->name('home');
@@ -36,6 +37,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
             ->name('tickets.store');
         Route::post('tickets/{ticket}/claim', [TicketController::class, 'claim'])->name('tickets.claim');
         Route::post('tickets/bulk-close', TicketBulkCloseController::class)->name('tickets.bulk-close');
+        Route::post('tickets/{ticket}/replies', [TicketReplyController::class, 'store'])->name('tickets.replies.store');
 
         Route::get('attachments/{attachment}/{variant?}', [AttachmentController::class, 'show'])
             ->whereIn('variant', ['original', 'thumbnail'])

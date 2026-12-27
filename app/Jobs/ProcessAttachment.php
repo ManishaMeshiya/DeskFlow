@@ -45,6 +45,14 @@ class ProcessAttachment implements ShouldBeUnique, ShouldQueueAfterCommit
         return [new SetCurrentCompany($this->attachment->company_id)];
     }
 
+    public function tags(): array
+    {
+        return [
+            'company:'.$this->attachment->company_id,
+            'attachment:'.$this->attachment->id,
+        ];
+    }
+
     public function handle(): void
     {
         if (! str_starts_with($this->attachment->mime_type, 'image/')) {

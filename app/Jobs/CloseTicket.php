@@ -27,6 +27,14 @@ class CloseTicket implements ShouldQueue
         return [new SetCurrentCompany($this->ticket->company_id)];
     }
 
+    public function tags(): array
+    {
+        return [
+            'company:'.$this->ticket->company_id,
+            'ticket:'.$this->ticket->id,
+        ];
+    }
+
     public function handle(): void
     {
         if ($this->batch()?->cancelled()) {

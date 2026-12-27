@@ -347,3 +347,25 @@ If a matching local account has an unverified email, its password is removed bef
 **Why:** the tickets are independent, so one failure shouldn't stop the rest. The cap keeps a single request bounded. Checking every ticket means a bulk action can never do more than closing them one by one. Chains are kept for dependent steps, such as export → compress → email.
 
 **Not done yet:** the log shows bulk changes as made by "System"; passing the agent to the job as the causer is planned. A `bulk_actions` table replaces the session key if users need more than one active action.
+
+---
+
+## 026 — Horizon manages the Redis queues
+
+**Date:** Day 25
+**Decision:** Horizon runs the Redis queue workers with one supervisor per queue:
+
+| Supervisor           | Queue     | Processes          | Timeout |
+| -------------------- | --------- | ------------------ | ------- |
+| `supervisor-ai`      | `ai`      | 2–5, auto-balanced | 120 s   |
+| `supervisor-mail`    | `mail`    | 2                  | 30 s    |
+| `supervisor-default` | `default` | 1–3, auto-balanced | 60 s    |
+
+- **`retry_after`** stays above the longest timeout (120 s), so a slow AI job is never handed to a second worker (see 024).
+- **Tags:** jobs are tagged `company:<id>`, so one tenant's jobs can be found in the dashboard.
+- **Dashboard access:** only platform admins listed in `PLATFORM_ADMIN_EMAILS`, never company owners.
+- **Production:** Supervisor keeps `php artisan horizon` running, and `horizon:terminate` runs on every deploy so workers load the new code.
+
+**Why:** separate supervisors mean slow AI work can't delay emails. Horizon isn't tenant-aware: its dashboard shows every company's jobs, so it's restricted to platform admins.
+
+**Alternatives considered:** SQS on AWS, which is fully managed but doesn't work with Horizon; the database driver, which is fine for tiny apps (see 023).

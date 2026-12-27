@@ -15,6 +15,7 @@ import {
 import ActivityTimeline from '@/components/activity-timeline';
 import ClaimTicketButton from '@/components/claim-ticket-button';
 import AttachmentList from '@/components/attachment-list';
+import ReplyThread from '@/components/reply-thread';
 
 type TicketPermissions = {
     update: boolean;
@@ -23,11 +24,20 @@ type TicketPermissions = {
     claim: boolean;
 };
 
+type TicketReplies = {
+    id: number;
+    body: string;
+    is_internal: boolean;
+    user_id: number;
+    created_at: string;
+};
+
 type Props = {
     ticket: Ticket;
     assignee: Assignee;
     activities: Activity[];
     attachments: AttachmentItem[];
+    replies: TicketReplies[];
     can: TicketPermissions;
 };
 
@@ -36,6 +46,7 @@ export default function TicketShow({
     activities,
     can,
     assignee,
+    replies,
     attachments,
 }: Props) {
     const { auth } = usePage().props;
@@ -106,6 +117,12 @@ export default function TicketShow({
                     <h2 className="mb-4 text-lg font-semibold">Activity</h2>
                     <ActivityTimeline activities={activities} />
                 </section>
+                <ReplyThread
+                    ticketId={ticket.id}
+                    replies={replies}
+                    canReply={can.reply}
+                    currentUserId={auth.user?.id ?? null}
+                />
             </div>
         </>
     );

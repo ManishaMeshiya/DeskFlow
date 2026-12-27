@@ -141,6 +141,11 @@ class TicketController extends Controller
                     'url' => route('attachments.show', $a),
                     'thumbnail_url' => $a->thumbnail_path ? route('attachments.show', [$a, 'thumbnail']) : null,
                 ]),
+            'replies' => $ticket->replies()
+                ->with('author:id,name')
+                ->when(! $user->isStaff(), fn ($q) => $q->where('is_internal', false))
+                ->oldest()
+                ->get(['id', 'body', 'is_internal', 'user_id', 'created_at']),
             'can' => [
                 'update' => $user->can('update', $ticket),
                 'assign' => $user->can('assign', $ticket),
