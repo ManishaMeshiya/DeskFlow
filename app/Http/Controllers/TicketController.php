@@ -15,6 +15,7 @@ use App\Models\Ticket;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -26,7 +27,6 @@ class TicketController extends Controller
      */
     public function index(TicketIndexRequest $request): Response
     {
-        sleep(3);
         Gate::authorize('viewAny', Ticket::class);
         $user = $request->user();
         $filters = $request->validated();
@@ -71,7 +71,9 @@ class TicketController extends Controller
             ]),
             'can' => [
                 'create' => $user->can('create', Ticket::class),
+                'bulkClose' => $user->isStaff(),
             ],
+            'bulkClose' => fn () => $this->bulkCloseProgress($request),
         ]);
     }
 
@@ -203,5 +205,30 @@ class TicketController extends Controller
         Inertia::flash('toast', ['type' => 'success', 'message' => 'You claimed this ticket.']);
 
         return back();
+    }
+
+    /**
+     * @return array{total: int, processed: int, failed: int, progress: int, finished: bool}|null
+     */
+    private function bulkCloseProgress(Request $request): ?array
+    {
+        $batchId = $request->session()->get('bulk_close_batch_id');
+        $batch = $batchId ? Bus::findBatch($batchId) : null;
+
+        if ($batch === null) {
+            return null;
+        }
+
+        if ($batch->finished()) {
+            $request->session()->forget('bulk_close_batch_id');   // show the final result once
+        }
+
+        return [
+            'total' => $batch->totalJobs,
+            'processed' => $batch->processedJobs(),
+            'failed' => $batch->failedJobs,
+            'progress' => $batch->progress(),
+            'finished' => $batch->finished(),
+        ];
     }
 }
