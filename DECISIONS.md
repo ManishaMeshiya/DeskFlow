@@ -333,3 +333,17 @@ If a matching local account has an unverified email, its password is removed bef
 - **Why:** most visits finish in under 200 ms. Showing a skeleton for those would make the page flash between the skeleton and the real content, which looks slower than showing nothing.
 
 **Alternatives considered:** processing images during the upload request, which is simpler but makes the user wait and can hit the request timeout on large files; a database queue, which works but adds load to the main database (see 023); passing the company to each job's `handle()` method instead of a middleware, which works until one job forgets.
+
+---
+
+## 025 — Bulk close with job batches and polled progress
+
+**Date:** Day 24
+**Decision:** Agents can close up to 100 tickets at once. Each ticket gets a `CloseTicket` job, and the jobs run as one batch with `allowFailures()`. Before dispatching, the IDs are validated against the current company and every ticket passes `TicketPolicy` (see 017, 020).
+
+- **`CloseTicket`:** idempotent, batchable and tenant-aware (see 024). It saves through Eloquent, so the observer logs each status change (see 015).
+- **Progress:** the batch ID is kept in the session, so each user has one active bulk action. The `bulkClose` prop is polled every 2 seconds with a partial reload, and polling stops when the batch finishes.
+
+**Why:** the tickets are independent, so one failure shouldn't stop the rest. The cap keeps a single request bounded. Checking every ticket means a bulk action can never do more than closing them one by one. Chains are kept for dependent steps, such as export → compress → email.
+
+**Not done yet:** the log shows bulk changes as made by "System"; passing the agent to the job as the causer is planned. A `bulk_actions` table replaces the session key if users need more than one active action.
