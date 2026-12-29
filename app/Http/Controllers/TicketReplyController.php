@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Events\ReplyPosted;
 use App\Models\Reply;
 use App\Models\Ticket;
 use Illuminate\Http\RedirectResponse;
@@ -23,6 +24,8 @@ class TicketReplyController extends Controller
         $reply->ticket_id = $ticket->id;
         $reply->user_id = $request->user()->id;
         $reply->save();   // ReplyObserver sets first_responded_at for staff replies (Day 14)
+
+        ReplyPosted::dispatch($reply);
 
         return back();
     }

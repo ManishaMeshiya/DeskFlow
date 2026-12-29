@@ -369,3 +369,30 @@ If a matching local account has an unverified email, its password is removed bef
 **Why:** separate supervisors mean slow AI work can't delay emails. Horizon isn't tenant-aware: its dashboard shows every company's jobs, so it's restricted to platform admins.
 
 **Alternatives considered:** SQS on AWS, which is fully managed but doesn't work with Horizon; the database driver, which is fine for tiny apps (see 023).
+
+---
+
+## 027 — Domain events for assignment and replies, database notifications and a bell
+
+**Date:** Day 26
+**Decision:** `TicketAssigned` and `ReplyPosted` are domain events, dispatched by the code that does the action (`ClaimTicket`, `assignToMe`, `TicketReplyController`), not by a model observer. Both implement `ShouldDispatchAfterCommit`, so nothing hears about an assignment or reply that's later rolled back. Listeners are found by event discovery in `app/Listeners`, with no manual registration.
+
+- **Event payload:** `TicketAssigned` carries the ticket and `assignedBy` (null when the system assigns it). The assignee isn't passed: the listener reloads the ticket and reads `$ticket->assignee`, so it notifies whoever holds the ticket when the job runs. `assignedBy` must be passed, because the ticket doesn't store who made the change and a queued listener has no logged-in user. `ReplyPosted` carries the reply.
+- **Listeners** (`SendTicketAssignedNotification`, `SendReplyNotification`) are queued on the `mail` queue, retry 3 times and set the tenant through `SetCurrentCompany` (see 024). Each has a `shouldQueue()` check, so a job is only queued when someone will actually be notified.
+- **Who hears what:** on assignment, only the assignee, and not when they assigned the ticket to themselves (claim, assign to me). On a reply: a customer reply goes to the assignee, a staff reply goes to the customer, and internal notes notify nobody.
+- **Notifications** (`TicketAssignedNotification`, `NewReplyNotification`) aren't queued themselves; they're sent inside the listener's job. Both use `mail` and `database`, except that a reply goes to a user without a password (who can't log in to see the bell) by email only. The stored payload is `type`, `ticket_id`, `ticket_number`, `subject` and `message`.
+- **Bell:** a shared `notifications` prop (unread count and the latest 10), defined as a closure so a partial reload (`router.reload({ only: ['notifications'] })`) runs just those two queries. The dropdown reloads it when opened, and "Mark all as read" posts with `only: ['notifications']`.
+- **Mark as read:** clicking a notification posts to `notifications/{id}/read`, which marks it read and redirects to the ticket built from `ticket_id`. The link isn't stored, so changing a route doesn't break old notifications. The ID is looked up through `$user->notifications()`, so another user's notification returns 404.
+
+**Why an event, not the observer:** an observer fires on every save of the model, from anywhere: seeders, imports, bulk jobs, an admin fixing data in tinker. Sending email is a business reaction to "an agent was assigned", which is an intent, not a column change. Dispatching the event where the intent happens means the email goes out only when someone actually assigns a ticket, carries who did it (`assignedBy`), and can gain more listeners (Slack, SLA timers) without touching the action. The observer stays for model bookkeeping that must happen on every write: ticket numbers and the activity log (see 015).
+
+**Trade-off:** every new way of assigning a ticket must remember to dispatch `TicketAssigned`; an observer would catch them all. Today there are two places, both covered by tests. Running notifications inside the listener's job means one job per event instead of one per channel, but the database write also waits behind emails on the `mail` queue.
+**Not done yet:**
+
+- **Assignment notifications:** both current paths are self-assignment, so none are sent yet. They start once an owner can assign a ticket to another agent.
+- **Customers:** they aren't told when an agent picks up their ticket. `TicketPickedUp` exists for that but isn't sent.
+- **Listener gaps:** the listeners have no `failed()` method or `company:<id>` tags yet (see 024, 026).
+- **Live updates:** the bell only updates when it's opened or on navigation. Pushing notifications over a websocket would update it live.
+- **Email settings:** there's no per-user setting to turn email off.
+
+**Alternatives considered:** sending notifications from `TicketObserver::updated()` when `assignee_id` changes, rejected for the reasons above; `$dispatchesEvents` on the model, which has the same problem; passing the assignee on the event as well, dropped because the ticket already has it; polling the bell every few seconds, which costs a request per open tab for data that rarely changes.

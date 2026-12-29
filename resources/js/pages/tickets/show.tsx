@@ -22,6 +22,7 @@ type TicketPermissions = {
     assign: boolean;
     delete: boolean;
     claim: boolean;
+    reply: boolean;
 };
 
 type TicketReplies = {
@@ -29,6 +30,7 @@ type TicketReplies = {
     body: string;
     is_internal: boolean;
     user_id: number;
+    author: { id: number; name: string };
     created_at: string;
 };
 

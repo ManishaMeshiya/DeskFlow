@@ -7,6 +7,7 @@ use App\Actions\Tickets\CreateTicket;
 use App\Enums\TicketPriority;
 use App\Enums\TicketStatus;
 use App\Enums\UserRole;
+use App\Events\TicketAssigned;
 use App\Http\Requests\TicketIndexRequest;
 use App\Models\Activity;
 use App\Models\Attachment;
@@ -151,6 +152,7 @@ class TicketController extends Controller
                 'assign' => $user->can('assign', $ticket),
                 'delete' => $user->can('delete', $ticket),
                 'claim' => $user->can('assign', $ticket) && $ticket->assignee_id === null,
+                'reply' => $user->isStaff(),
             ],
         ]);
     }
@@ -191,6 +193,10 @@ class TicketController extends Controller
 
         $ticket->assignee_id = $request->user()->id;
         $ticket->save();   // the observer records an "assigned" activity (Day 12)
+
+        if ($ticket->wasChanged('assignee_id')) {
+            TicketAssigned::dispatch($ticket, $request->user());
+        }
 
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Ticket assigned to you.']);
 
