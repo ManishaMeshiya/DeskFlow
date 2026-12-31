@@ -25,7 +25,8 @@ class TicketReplyController extends Controller
         $reply->user_id = $request->user()->id;
         $reply->save();   // ReplyObserver sets first_responded_at for staff replies (Day 14)
 
-        ReplyPosted::dispatch($reply);
+        // Listeners still run; the broadcast skips the author's own socket (X-Socket-ID)
+        broadcast(new ReplyPosted($reply))->toOthers();
 
         return back();
     }

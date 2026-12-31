@@ -48,3 +48,24 @@ export interface Ticket {
     replies_count?: number;
     is_overdue: boolean;
 }
+export type TicketReply = {
+    id: number;
+    body: string;
+    is_internal: boolean;
+    user_id: number;
+    author: { id: number; name: string };
+    created_at: string;
+};
+
+export type ReplyPostedEvent = { reply: TicketReply };
+
+export type TicketCreatedEvent = {
+    ticket: {
+        id: number;
+        number: string;
+        subject: string;
+        priority: string | null;
+    };
+};
+
+export type Viewer = { id: number; name: string; avatar: string | null };

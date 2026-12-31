@@ -1,4 +1,4 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { create, index } from '@/actions/App/Http/Controllers/TicketController';
 import Pagination from '@/components/pagination';
 import TicketCard from '@/components/ticket-card';
@@ -11,6 +11,7 @@ import { useInertiaLoading } from '@/hooks/use-inertia-loading';
 import { type BreadcrumbItem, type Paginated, type Ticket } from '@/types';
 import { useState } from 'react';
 import BulkCloseProgress from '@/components/bulk-close-progress';
+import NewTicketListener from '@/components/new-ticket-banner';
 import TicketBulkCloseController from '@/actions/App/Http/Controllers/TicketBulkCloseController';
 
 type TicketPermissions = {
@@ -45,6 +46,8 @@ export default function TicketsIndex({
     bulkClose,
     can,
 }: Props) {
+    const { auth } = usePage().props;
+    const isStaff = auth.user.role !== 'customer';
     const loading = useInertiaLoading();
     const [selected, setSelected] = useState<Set<number>>(new Set());
     function toggle(id: number) {
@@ -79,6 +82,9 @@ export default function TicketsIndex({
     return (
         <>
             <Head title="Tickets" />
+            {isStaff && auth.company && (
+                <NewTicketListener companyId={auth.company.id} />
+            )}
 
             <div className="p-4">
                 {/* Header */}

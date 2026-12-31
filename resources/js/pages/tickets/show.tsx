@@ -1,10 +1,14 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
+import { useEcho } from '@laravel/echo-react'; // NEW
+import { useCallback, useMemo, useState } from 'react'; // NEW
 import {
     Activity,
     Assignee,
     AttachmentItem,
     type BreadcrumbItem,
+    type ReplyPostedEvent, // NEW
     type Ticket,
+    type TicketReply, // NEW (was the local TicketReplies type)
 } from '@/types';
 import {
     index,
@@ -16,6 +20,8 @@ import ActivityTimeline from '@/components/activity-timeline';
 import ClaimTicketButton from '@/components/claim-ticket-button';
 import AttachmentList from '@/components/attachment-list';
 import ReplyThread from '@/components/reply-thread';
+import TicketViewers from '@/components/ticket-viewers'; // NEW
+import { useTypingIndicator } from '@/hooks/use-typing-indicator'; // NEW
 
 type TicketPermissions = {
     update: boolean;
@@ -23,15 +29,7 @@ type TicketPermissions = {
     delete: boolean;
     claim: boolean;
     reply: boolean;
-};
-
-type TicketReplies = {
-    id: number;
-    body: string;
-    is_internal: boolean;
-    user_id: number;
-    author: { id: number; name: string };
-    created_at: string;
+    viewInternalNotes: boolean; // NEW
 };
 
 type Props = {
@@ -39,7 +37,7 @@ type Props = {
     assignee: Assignee;
     activities: Activity[];
     attachments: AttachmentItem[];
-    replies: TicketReplies[];
+    replies: TicketReply[];
     can: TicketPermissions;
 };
 
@@ -54,6 +52,36 @@ export default function TicketShow({
     const { auth } = usePage().props;
     const isMine = assignee?.id === auth.user?.id;
     const isUnassigned = !assignee;
+
+    // NEW: replies that arrived over the WebSocket after the page loaded
+    const [liveReplies, setLiveReplies] = useState<TicketReply[]>([]);
+
+    // NEW: add a reply unless we already have it
+    const addReply = useCallback((reply: TicketReply) => {
+        setLiveReplies((prev) =>
+            prev.some((r) => r.id === reply.id) ? prev : [...prev, reply],
+        );
+    }, []);
+
+    // NEW: public replies on private-ticket.{id}
+    const { channel } = useEcho<ReplyPostedEvent>(
+        `ticket.${ticket.id}`,
+        '.reply.posted',
+        (e) => addReply(e.reply),
+    );
+
+    // NEW: server replies + live ones, duplicates removed by id
+    const allReplies = useMemo(() => {
+        const known = new Set(replies.map((r) => r.id));
+        return [...replies, ...liveReplies.filter((r) => !known.has(r.id))];
+    }, [replies, liveReplies]);
+
+    // NEW: "X is typing…" via whispers
+    const { typingName, notifyTyping } = useTypingIndicator(channel, {
+        id: auth.user?.id ?? 0,
+        name: auth.user?.name ?? '',
+    });
+
     function deleteTicket() {
         if (
             confirm(
@@ -115,15 +143,28 @@ export default function TicketShow({
                 </h1>
                 <p className="text-muted-foreground">Status: {ticket.status}</p>
 
+                {/* NEW: who else is viewing + live internal notes (staff only) */}
+                {can.viewInternalNotes && auth.user && (
+                    <div className="mt-2">
+                        <TicketViewers
+                            ticketId={ticket.id}
+                            currentUserId={auth.user.id}
+                            onInternalNote={addReply}
+                        />
+                    </div>
+                )}
+
                 <section className="mt-8">
                     <h2 className="mb-4 text-lg font-semibold">Activity</h2>
                     <ActivityTimeline activities={activities} />
                 </section>
                 <ReplyThread
                     ticketId={ticket.id}
-                    replies={replies}
+                    replies={allReplies} // CHANGED: was replies
                     canReply={can.reply}
                     currentUserId={auth.user?.id ?? null}
+                    typingName={typingName} // NEW
+                    onTyping={notifyTyping} // NEW
                 />
             </div>
         </>

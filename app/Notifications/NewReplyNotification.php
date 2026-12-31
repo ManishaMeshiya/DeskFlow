@@ -17,7 +17,7 @@ class NewReplyNotification extends Notification
     {
         // Customers without a password can't log in to see the bell: email only
         return $notifiable instanceof User && $notifiable->password !== null
-            ? ['mail', 'database']
+            ? ['mail', 'database', 'broadcast']
             : ['mail'];
     }
 

@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 import { type NotificationItem } from '@/types';
+import { useEcho } from '@laravel/echo-react';
 
 function timeAgo(iso: string): string {
     const seconds = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
@@ -25,8 +26,13 @@ function timeAgo(iso: string): string {
 }
 
 export default function NotificationBell() {
-    const { notifications } = usePage().props;
+    const { auth, notifications } = usePage().props;
 
+    useEcho(
+        `App.Models.User.${auth.user?.id}`,
+        '.Illuminate\\Notifications\\Events\\BroadcastNotificationCreated',
+        () => router.reload({ only: ['notifications'] }),
+    );
     if (notifications === null) {
         return null;
     }

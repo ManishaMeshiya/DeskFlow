@@ -3,6 +3,7 @@
 namespace App\Actions\Tickets;
 
 use App\Enums\TicketStatus;
+use App\Events\TicketCreated;
 use App\Jobs\ProcessAttachment;
 use App\Models\Attachment;
 use App\Models\Ticket;
@@ -44,6 +45,8 @@ class CreateTicket
 
                 ProcessAttachment::dispatch($attachment);
             }
+
+            TicketCreated::dispatch($ticket);   // after commit: agents never see a rolled-back ticket
 
             return $ticket;
         });

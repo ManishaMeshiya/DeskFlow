@@ -1,10 +1,18 @@
-import { createInertiaApp } from '@inertiajs/react';
+import { createInertiaApp, socketId } from '@inertiajs/react';
+import { configureEcho, echo } from '@laravel/echo-react';
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { initializeTheme } from '@/hooks/use-appearance';
 import AppLayout from '@/layouts/app-layout';
 import AuthLayout from '@/layouts/auth-layout';
 import SettingsLayout from '@/layouts/settings/layout';
+
+configureEcho({
+    broadcaster: 'reverb',
+});
+
+// Send X-Socket-ID with Inertia requests, so broadcast(...)->toOthers() skips this tab
+socketId.resolveUsing(() => echo().socketId() ?? null);
 
 const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
 

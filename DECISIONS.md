@@ -396,3 +396,35 @@ If a matching local account has an unverified email, its password is removed bef
 - **Email settings:** there's no per-user setting to turn email off.
 
 **Alternatives considered:** sending notifications from `TicketObserver::updated()` when `assignee_id` changes, rejected for the reasons above; `$dispatchesEvents` on the model, which has the same problem; passing the assignee on the event as well, dropped because the ticket already has it; polling the bell every few seconds, which costs a request per open tab for data that rarely changes.
+
+---
+
+## 028 — Broadcasting with Reverb: live replies, new-ticket alerts, viewers and typing
+
+**Date:** Day 27
+**Decision:** Reverb is the WebSocket server (`BROADCAST_CONNECTION=reverb`), and the React pages use `@laravel/echo-react` hooks. Three channels are authorized in `routes/channels.php`:
+
+| Channel                        | Type     | Who can join                                               | Carries                          |
+| ------------------------------ | -------- | ---------------------------------------------------------- | -------------------------------- |
+| `private-ticket.{id}`          | private  | `TicketPolicy::view`: company staff, the ticket's customer | `ReplyPosted`                    |
+| `presence-ticket.{id}.viewers` | presence | same as above; returns `id`, `name`, `avatar`              | who's viewing, `typing` whispers |
+| `private-company.{id}`         | private  | the company's staff only (owner and agents)                | `TicketCreated`                  |
+
+- **Events:** `ReplyPosted` (existing) and `TicketCreated` (new, dispatched by `CreateTicket`, so web and API both send it) implement `ShouldBroadcast` and keep `ShouldDispatchAfterCommit`. Each `broadcastWith()` sends only what the page needs: the reply in the same shape as the `replies` prop, and for a ticket the number, subject and customer name, never the body.
+- **Internal notes** are never broadcast (`broadcastWhen()`), because the ticket's customer can join `private-ticket.{id}`.
+- **`toOthers()`:** the reply controller uses `broadcast(new ReplyPosted($reply))->toOthers()`, so the author's tab doesn't get its own reply twice (it already gets it from the Inertia redirect). Inertia v3 has no Axios, so Echo can't add `X-Socket-ID` itself; `socketId.resolveUsing(() => echo().socketId())` in `app.tsx` makes Inertia send it. Live replies are also de-duplicated by ID on the client, in case a page reload already contains them.
+- **Tenancy:** `{ticket}` channel bindings go through the tenant scope, so another company's ticket is never found and the subscription is refused.
+- **Typing:** client events (whispers) on the presence channel, throttled to one per second, hidden after 3 seconds of silence, and cleared with `typing: false` when the reply is sent. They never reach Laravel.
+- **New tickets:** the tickets list shows a toast with a "View" action and reloads only the `tickets` prop, which keeps the current filters and page.
+
+**Why `ShouldBroadcast`, not `ShouldBroadcastNow`:** a queued broadcast (on the `default` queue under Horizon, see 026) means a slow or stopped Reverb server never slows down or breaks posting a reply or opening a ticket. The delay is one queue hop, which can't be noticed in a chat-style thread.
+
+**Why a separate presence channel:** `private-ticket.{id}` and `presence-ticket.{id}` would share one `ticket.{id}` callback, which must return a boolean for one and user data for the other. A `.viewers` suffix keeps each callback's purpose clear.
+
+**Not done yet:**
+
+- **Internal notes live:** they would need a staff-only channel such as `private-ticket.{id}.staff`.
+- **Bell:** notifications could also be broadcast on `App.Models.User.{id}` to update the bell live (see 027).
+- **Production:** Reverb needs its own long-running process (Supervisor, like Horizon) and a TLS proxy in front, with `REVERB_SCHEME=https`.
+
+**Alternatives considered:** polling the replies prop (a request per open tab every few seconds), Pusher (hosted, but paid and data leaves our infrastructure), and Inertia v3 live props (they reload props by name, while the hooks give full control over the payload, presence and whispers).

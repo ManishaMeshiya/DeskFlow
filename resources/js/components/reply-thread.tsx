@@ -16,6 +16,8 @@ type Props = {
     replies: ReplyItem[];
     canReply: boolean;
     currentUserId: number | null;
+    typingName: string | null;
+    onTyping: () => void;
 };
 
 export default function ReplyThread({
@@ -23,6 +25,8 @@ export default function ReplyThread({
     replies,
     canReply,
     currentUserId,
+    typingName,
+    onTyping,
 }: Props) {
     const scrollBoxRef = useRef<HTMLDivElement>(null);
     const previousCount = useRef(0);
@@ -106,11 +110,18 @@ export default function ReplyThread({
                 })}
             </div>
 
+            <p className="h-4 text-xs text-muted-foreground" aria-live="polite">
+                {typingName && `${typingName} is typing…`}
+            </p>
+
             {canReply && (
                 <form onSubmit={submit} className="space-y-2">
                     <textarea
                         value={form.data.body}
-                        onChange={(e) => form.setData('body', e.target.value)}
+                        onChange={(e) => {
+                            form.setData('body', e.target.value);
+                            onTyping();
+                        }}
                         rows={3}
                         placeholder="Write a reply…"
                         className="w-full rounded-md border bg-background px-3 py-2 text-sm"
