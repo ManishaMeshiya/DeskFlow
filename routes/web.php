@@ -1,11 +1,15 @@
 <?php
 
 use App\Http\Controllers\AcceptInvitationController;
+use App\Http\Controllers\AttachmentController;
 use App\Http\Controllers\Auth\GoogleAuthController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OnboardingController;
 use App\Http\Controllers\TeamController;
 use App\Http\Controllers\TeamInvitationController;
+use App\Http\Controllers\TicketBulkCloseController;
 use App\Http\Controllers\TicketController;
+use App\Http\Controllers\TicketReplyController;
 use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'welcome')->name('home');
@@ -32,6 +36,16 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('tickets', [TicketController::class, 'store'])
             ->middleware('throttle:tickets')
             ->name('tickets.store');
+        Route::post('tickets/{ticket}/claim', [TicketController::class, 'claim'])->name('tickets.claim');
+        Route::post('tickets/bulk-close', TicketBulkCloseController::class)->name('tickets.bulk-close');
+        Route::post('tickets/{ticket}/replies', [TicketReplyController::class, 'store'])->name('tickets.replies.store');
+
+        Route::post('notifications/read-all', [NotificationController::class, 'readAll'])->name('notifications.read-all');
+        Route::post('notifications/{notification}/read', [NotificationController::class, 'read'])->name('notifications.read');
+
+        Route::get('attachments/{attachment}/{variant?}', [AttachmentController::class, 'show'])
+            ->whereIn('variant', ['original', 'thumbnail'])
+            ->name('attachments.show');
     });
 
 });

@@ -4,10 +4,11 @@ namespace App\Notifications;
 
 use App\Models\Invitation;
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
-class TeamInvitation extends Notification
+class TeamInvitation extends Notification implements ShouldQueueAfterCommit
 {
     use Queueable;
 
@@ -17,7 +18,9 @@ class TeamInvitation extends Notification
     public function __construct(
         public Invitation $invitation,
         public string $url,
-    ) {}
+    ) {
+        $this->onQueue('mail');
+    }
 
     /**
      * Get the notification's delivery channels.

@@ -3,6 +3,7 @@
 namespace App\Observers;
 
 use App\Enums\ActivityEvent;
+use App\Enums\TicketStatus;
 use App\Models\Activity;
 use App\Models\Company;
 use App\Models\Ticket;
@@ -44,6 +45,18 @@ class TicketObserver
     public function created(Ticket $ticket): void
     {
         Activity::record($ticket, ActivityEvent::Created, 'opened the ticket');
+    }
+
+    public function updating(Ticket $ticket): void
+    {
+        if ($ticket->isDirty('status')) {
+            if ($ticket->status === TicketStatus::Resolved) {
+                $ticket->resolved_at = now();
+            } elseif ($ticket->status->isActive()) {
+                $ticket->resolved_at = null;   // reopened
+            }
+            // moving Resolved → Closed keeps resolved_at
+        }
     }
 
     /**

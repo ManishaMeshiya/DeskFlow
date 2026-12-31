@@ -2,16 +2,21 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Tickets\ClaimTicket;
 use App\Actions\Tickets\CreateTicket;
 use App\Enums\TicketPriority;
 use App\Enums\TicketStatus;
 use App\Enums\UserRole;
+use App\Events\TicketAssigned;
 use App\Http\Requests\TicketIndexRequest;
 use App\Models\Activity;
+use App\Models\Attachment;
 use App\Models\Reply;
 use App\Models\Ticket;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -67,7 +72,9 @@ class TicketController extends Controller
             ]),
             'can' => [
                 'create' => $user->can('create', Ticket::class),
+                'bulkClose' => $user->isStaff(),
             ],
+            'bulkClose' => fn () => $this->bulkCloseProgress($request),
         ]);
     }
 
@@ -91,9 +98,14 @@ class TicketController extends Controller
         $validated = $request->validate([
             'subject' => ['required', 'string', 'max:150'],
             'body' => ['required', 'string', 'min:10', 'max:10000'],
+            'attachment' => ['nullable', 'file', 'mimes:png,jpg,jpeg,webp,pdf', 'max:5120'],
         ]);
 
-        $ticket = $createTicket->handle($request->user(), $validated);
+        $ticket = $createTicket->handle(
+            $request->user(),
+            Arr::only($validated, ['subject', 'body']),
+            $request->file('attachment'),
+        );
 
         Inertia::flash('toast', ['type' => 'success', 'message' => "Ticket {$ticket->number} created."]);
 
@@ -119,10 +131,28 @@ class TicketController extends Controller
         return Inertia::render('tickets/show', [
             'ticket' => $ticket->only(['id', 'number', 'subject', 'body', 'status', 'priority', 'created_at']),
             'activities' => $activities,
+            'assignee' => $ticket->assignee?->only(['id', 'name']),
+            'attachments' => $ticket->attachments()
+                ->get(['id', 'original_name', 'mime_type', 'status', 'thumbnail_path'])
+                ->map(fn (Attachment $a) => [
+                    'id' => $a->id,
+                    'name' => $a->original_name,
+                    'is_image' => str_starts_with($a->mime_type, 'image/'),
+                    'status' => $a->status,
+                    'url' => route('attachments.show', $a),
+                    'thumbnail_url' => $a->thumbnail_path ? route('attachments.show', [$a, 'thumbnail']) : null,
+                ]),
+            'replies' => $ticket->replies()
+                ->with('author:id,name')
+                ->when(! $user->isStaff(), fn ($q) => $q->where('is_internal', false))
+                ->oldest()
+                ->get(['id', 'body', 'is_internal', 'user_id', 'created_at']),
             'can' => [
                 'update' => $user->can('update', $ticket),
                 'assign' => $user->can('assign', $ticket),
                 'delete' => $user->can('delete', $ticket),
+                'claim' => $user->can('assign', $ticket) && $ticket->assignee_id === null,
+                'reply' => $user->isStaff(),
             ],
         ]);
     }
@@ -164,8 +194,52 @@ class TicketController extends Controller
         $ticket->assignee_id = $request->user()->id;
         $ticket->save();   // the observer records an "assigned" activity (Day 12)
 
+        if ($ticket->wasChanged('assignee_id')) {
+            TicketAssigned::dispatch($ticket, $request->user());
+        }
+
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Ticket assigned to you.']);
 
         return back();
+    }
+
+    public function claim(Request $request, Ticket $ticket, ClaimTicket $claimTicket): RedirectResponse
+    {
+        Gate::authorize('assign', $ticket);   // staff of this company (Day 18 policy)
+
+        $takenBy = $claimTicket->handle($ticket, $request->user());
+
+        if ($takenBy !== null) {
+            return back()->withErrors(['claim' => "{$takenBy} already claimed this ticket."]);
+        }
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'You claimed this ticket.']);
+
+        return back();
+    }
+
+    /**
+     * @return array{total: int, processed: int, failed: int, progress: int, finished: bool}|null
+     */
+    private function bulkCloseProgress(Request $request): ?array
+    {
+        $batchId = $request->session()->get('bulk_close_batch_id');
+        $batch = $batchId ? Bus::findBatch($batchId) : null;
+
+        if ($batch === null) {
+            return null;
+        }
+
+        if ($batch->finished()) {
+            $request->session()->forget('bulk_close_batch_id');   // show the final result once
+        }
+
+        return [
+            'total' => $batch->totalJobs,
+            'processed' => $batch->processedJobs(),
+            'failed' => $batch->failedJobs,
+            'progress' => $batch->progress(),
+            'finished' => $batch->finished(),
+        ];
     }
 }

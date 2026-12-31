@@ -11,13 +11,17 @@
     "require": {
         "php": "^8.3",
         "inertiajs/inertia-laravel": "^3.0",
+        "intervention/image": "^4.4",
         "laravel/chisel": "^0.1.0",
         "laravel/fortify": "^1.37.2",
         "laravel/framework": "^13.17",
+        "laravel/horizon": "^5.52",
+        "laravel/reverb": "^1.0",
         "laravel/sanctum": "^4.0",
         "laravel/socialite": "^5.33",
         "laravel/tinker": "^3.0",
-        "laravel/wayfinder": "^0.1.14"
+        "laravel/wayfinder": "^0.1.14",
+        "predis/predis": "^3.8"
     },
     "require-dev": {
         "fakerphp/faker": "^1.24",
@@ -56,7 +60,9 @@
         ],
         "dev": [
             "Composer\\Config::disableProcessTimeout",
-            "@php artisan dev"
+            "@php artisan dev",
+            "@php horizon run",
+            "@php artisan reverb:start --debug"
         ],
         "lint": [
             "pint --parallel"

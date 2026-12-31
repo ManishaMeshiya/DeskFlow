@@ -34,6 +34,7 @@ class Ticket extends Model
             'status' => TicketStatus::class,
             'priority' => TicketPriority::class,
             'first_responded_at' => 'datetime',
+            'sla_breached_at' => 'datetime',
             'resolved_at' => 'datetime',
         ];
     }

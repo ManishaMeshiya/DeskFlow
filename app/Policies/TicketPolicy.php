@@ -83,4 +83,9 @@ class TicketPolicy
     {
         return $user->company_id !== null && $ticket->company_id === $user->company_id;
     }
+
+    public function reply(User $user, Ticket $ticket): Response
+    {
+        return $this->view($user, $ticket);
+    }
 }
