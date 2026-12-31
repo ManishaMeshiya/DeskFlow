@@ -162,7 +162,7 @@ A log of the key technical choices in DeskFlow, why I made them, and the alterna
 
 - Soft-deleted tickets are permanently removed after 90 days (`Prunable`).
 - Activities are removed after one year (`MassPrunable`).
-  `php artisan model:prune` will run daily (scheduled in Week 4).
+  `php artisan model:prune` runs daily (scheduled in 029).
   **Why:** Accidental deletions are recoverable and deleted records remain available for audits, while pruning keeps tables from growing forever and supports data-retention requirements.
   **Trade-off:** `Prunable` on tickets is slower but fires `forceDeleted`, so the observer removes activities and attachments. `MassPrunable` on activities is much faster but fires no events, which is fine because nothing is attached to an activity. Using `MassPrunable` on tickets would leave orphaned polymorphic rows.
   **Watch out for:** soft deletes don't trigger foreign key cascades; route model binding excludes trashed tickets unless `withTrashed()` is used; unique indexes still include deleted rows.
@@ -428,3 +428,69 @@ If a matching local account has an unverified email, its password is removed bef
 - **Production:** Reverb needs its own long-running process (Supervisor, like Horizon) and a TLS proxy in front, with `REVERB_SCHEME=https`.
 
 **Alternatives considered:** polling the replies prop (a request per open tab every few seconds), Pusher (hosted, but paid and data leaves our infrastructure), and Inertia v3 live props (they reload props by name, while the hooks give full control over the payload, presence and whispers).
+
+---
+
+## 029 — Scheduled tasks: SLA alerts, auto-close, daily summary and pruning
+
+**Date:** Day 28
+**Decision:** Every scheduled task is defined in `routes/console.php` with the `Schedule` facade. On the server, a single cron entry (`* * * * * php artisan schedule:run`) runs the scheduler every minute, and the scheduler decides what is due. Locally, `schedule:work` does the same job without cron and runs as a `php artisan dev` process (registered in `AppServiceProvider`). Settings live in `config/deskflow.php`:
+
+- `sla_hours` (`DESKFLOW_SLA_HOURS`, default 24)
+- `auto_close_days` (`DESKFLOW_AUTO_CLOSE_DAYS`, default 7)
+- `report_timezone` (`DESKFLOW_REPORT_TIMEZONE`, default `America/Halifax`): the timezone for business and nightly tasks, and for the day a summary covers
+
+| Task                                              | When                   | Guards                                    |
+| ------------------------------------------------- | ---------------------- | ----------------------------------------- |
+| `tickets:check-sla` (`CheckSlaBreaches`)          | hourly                 | `withoutOverlapping(30)`, `onOneServer()` |
+| `tickets:auto-close` (`AutoCloseResolvedTickets`) | 04:00, report timezone | `withoutOverlapping(60)`, `onOneServer()` |
+| `reports:daily-summary` (`SendDailySummaries`)    | 08:00, report timezone | `onOneServer()`                           |
+| `model:prune`                                     | 03:00, report timezone | `onOneServer()`, `runInBackground()`      |
+| `sanctum:prune-expired --hours=24`                | daily (midnight UTC)   | `onOneServer()`                           |
+| `queue:prune-failed --hours=168`                  | daily (midnight UTC)   | `onOneServer()`                           |
+| `queue:prune-batches --hours=48 --unfinished=72`  | daily (midnight UTC)   | `onOneServer()`                           |
+| `horizon:snapshot`                                | every 5 minutes        | `onOneServer()`                           |
+
+- **SLA check:**
+    - **What counts as a breach:** an `open` ticket (the `open()` scope; `pending` means we're waiting on the customer) with no first response `sla_hours` after it was opened.
+    - **Each ticket alerts once:** the command claims each ticket with a conditional update (`whereNull('sla_breached_at')` → set `sla_breached_at`). Only the run whose update changes a row dispatches the `SlaBreached` event, so overlapping runs or servers can't alert twice.
+    - **Who is told:** the queued listener `SendSlaBreachNotification` (`mail` queue, 3 tries, `SetCurrentCompany`) reloads the ticket and does nothing if it has been answered since. Otherwise it notifies the assignee, or every owner when the ticket is unassigned.
+    - **How:** `SlaBreachedNotification` (mail, database, broadcast) isn't queued itself; it's sent inside the listener's job, like the notifications in 027.
+- **Auto-close:**
+    - **Which tickets:** `resolved` tickets whose `resolved_at` and latest reply are both more than `auto_close_days` old.
+    - **How they close:** each ticket's `status` is set and saved through the model, so `TicketObserver` logs the change with no causer (a system action, see 015). `status` isn't fillable (see 007), so `update(['status' => ...])` would silently drop it outside production.
+    - **Checking first:** `--dry-run` reports how many tickets would close without changing anything.
+- **`resolved_at` is kept by the observer:** `TicketObserver::updating()` sets it when a ticket becomes `resolved`, clears it when the ticket is reopened (an active status), and keeps it from `resolved` to `closed`. Auto-close depends on it being right.
+- **Daily summary:**
+    - **Which day:** the command fixes the day once (yesterday in `report_timezone`, or `--date`), so a retried job still reports the same day.
+    - **One job per active company:** it queues one `SendDailySummary` per company with `is_active` set, on `mail`, carrying only the company ID and the date. Deactivated companies get no email.
+    - **What it counts:** the job runs under `SetCurrentCompany`, so every `Ticket` query is tenant-scoped. It counts new, resolved and SLA-breached tickets for the day, then tickets open now and the average first response. The day runs from midnight to midnight in `report_timezone`, converted to UTC because timestamps are stored in UTC. The window is half-open (`>= start`, `< end`), so a ticket stamped at exactly midnight counts in the new day only; `whereBetween()` includes both ends and would count it in two summaries. The job then emails the owners. The email is sent even when the counts are zero.
+    - **Never sent twice:** `Cache::add("daily-summary:{company}:{date}")` lets the first job through and stops repeats, for example if the scheduler fires twice. If sending fails, the key is removed so the retry can send.
+- **Indexes:** `(status, resolved_at)` for the auto-close query and `(first_responded_at, sla_breached_at)` for the hourly SLA query, because both run across all companies.
+- **Pruning:**
+    - **`model:prune`:** finds `Ticket` (soft-deleted for 90 days, see 016) and `Activity` (older than a year) by itself.
+    - **The other prune commands:** they clear expired API tokens (see 021), failed jobs older than a week, and bulk-close batch records (see 025).
+    - **`horizon:snapshot`:** fills the Horizon metrics graphs (see 026).
+
+**Why commands, not scheduled closures or `Schedule::job()`:**
+
+- **Run by hand:** a command can be run directly (`php artisan tickets:check-sla`) and tried safely (`--dry-run`).
+- **Visible:** each command shows up by name in `schedule:list`.
+- **Background runs:** commands support `runInBackground()`.
+
+Anything that sends email goes through the queue (a listener or a job per company), so a slow mail server never holds up the scheduler.
+
+**Why an event for SLA breaches:** this follows 027. The command records the fact ("this ticket breached"), and what happens next (email, bell, later Slack or escalation) is a listener's job, so new reactions don't touch the command.
+
+**Why `onOneServer()` on every task:** each app server runs `schedule:run`, and the Redis cache lock (see 023) lets only the first server run a task. `withoutOverlapping()` solves a different problem: a run still going when the next one is due. Its lock expires well before the next run, so a crashed run doesn't block it.
+
+**Why the report timezone:** owners read the summary in the morning and think in local days. A UTC day would split an evening's tickets across two reports and send the email in the middle of the night. Nightly work runs at local night for the same reason.
+
+**Not done yet:**
+
+- **Company timezones:** every company gets its summary for the same `report_timezone` day. Companies have no timezone setting of their own yet.
+- **Next-response SLA:** only the first response is tracked. A customer follow-up that waits `sla_hours` doesn't alert.
+- **Business hours:** the SLA window includes nights and weekends.
+- **Notifications table:** database notifications are never pruned.
+
+**Alternatives considered:** mass updates for auto-close, rejected because they skip the observer and the activity log (see 015); `CloseTicket` jobs for auto-close, rejected because a ticket could be reopened between the query and the job running; sending SLA notifications from the command, rejected because the notifications should be queued like every other notification (see 027); `ShouldBeUnique` for the summary job, rejected because its lock is released when the job finishes, so a second dispatch later the same day would still send.
