@@ -5,6 +5,7 @@ namespace App\Actions\Tickets;
 use App\Events\TicketAssigned;
 use App\Models\Ticket;
 use App\Models\User;
+use App\Support\CompanyStats;
 use Illuminate\Support\Facades\Cache;
 
 class ClaimTicket
@@ -31,6 +32,7 @@ class ClaimTicket
             $ticket->save();   // the observer records "assigned the ticket"
 
             TicketAssigned::dispatch($ticket->refresh(), $agent);
+            CompanyStats::forget($ticket->company_id);
 
             return null;
         } finally {

@@ -55,6 +55,7 @@ class HandleInertiaRequests extends Middleware
                 ] : null,
                 'can' => fn () => $user ? [
                     'manageTeam' => $user->can('manage-team'),
+                    'viewReports' => $user->can('view-reports'),
                     'manageBilling' => $user->can('manage-billing'),
                     'manageApiTokens' => $user->can('manage-api-tokens'),
                 ] : null,

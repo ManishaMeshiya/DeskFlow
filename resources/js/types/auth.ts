@@ -22,6 +22,7 @@ export type Auth = {
         manageTeam: boolean;
         manageBilling: boolean;
         manageApiTokens: boolean;
+        viewReports: boolean;
     } | null;
 };
 

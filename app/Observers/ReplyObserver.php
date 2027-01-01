@@ -4,6 +4,7 @@ namespace App\Observers;
 
 use App\Models\Reply;
 use App\Models\Ticket;
+use App\Support\CompanyStats;
 
 class ReplyObserver
 {
@@ -20,10 +21,14 @@ class ReplyObserver
         }
 
         // Only set it the first time
-        Ticket::query()
+        $updated = Ticket::query()
             ->whereKey($ticket->id)
             ->whereNull('first_responded_at')
             ->update(['first_responded_at' => $reply->created_at]);
+
+        if ($updated > 0) {
+            CompanyStats::forget($reply->company_id);
+        }
     }
 
     /**

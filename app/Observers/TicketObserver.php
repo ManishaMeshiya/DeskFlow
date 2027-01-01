@@ -8,6 +8,7 @@ use App\Models\Activity;
 use App\Models\Company;
 use App\Models\Ticket;
 use App\Services\TicketNumberGenerator;
+use App\Support\CompanyStats;
 use Illuminate\Support\Facades\DB;
 
 class TicketObserver
@@ -45,6 +46,7 @@ class TicketObserver
     public function created(Ticket $ticket): void
     {
         Activity::record($ticket, ActivityEvent::Created, 'opened the ticket');
+        CompanyStats::forget($ticket->company_id);
     }
 
     public function updating(Ticket $ticket): void
@@ -76,6 +78,19 @@ class TicketObserver
                 ? 'assigned the ticket'
                 : 'unassigned the ticket');
         }
+        if ($ticket->wasChanged(['status', 'assignee_id', 'priority'])) {
+            CompanyStats::forget($ticket->company_id);
+        }
+    }
+
+    public function deleted(Ticket $ticket): void     // soft delete: add if you don't have it
+    {
+        CompanyStats::forget($ticket->company_id);
+    }
+
+    public function restored(Ticket $ticket): void    // add if you don't have it
+    {
+        CompanyStats::forget($ticket->company_id);
     }
 
     /**
@@ -85,5 +100,6 @@ class TicketObserver
     {
         $ticket->activities()->delete();
         $ticket->attachments()->delete();
+        CompanyStats::forget($ticket->company_id);
     }
 }

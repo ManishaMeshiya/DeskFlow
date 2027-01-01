@@ -1,5 +1,13 @@
 import { Link, usePage } from '@inertiajs/react';
-import { BookOpen, FolderGit2, LayoutGrid, Ticket, Users } from 'lucide-react';
+import {
+    BarChart3,
+    BookOpen,
+    FolderGit2,
+    LayoutGrid,
+    Ticket,
+    Users,
+} from 'lucide-react';
+import ReportController from '@/actions/App/Http/Controllers/ReportController';
 import { index as teamIndex } from '@/actions/App/Http/Controllers/TeamController';
 import { index as ticketsIndex } from '@/actions/App/Http/Controllers/TicketController';
 import AppLogo from '@/components/app-logo';
@@ -43,6 +51,9 @@ export function AppSidebar() {
         { title: 'Tickets', href: ticketsIndex(), icon: Ticket },
         ...(auth.can?.manageTeam
             ? [{ title: 'Team', href: teamIndex(), icon: Users }]
+            : []),
+        ...(auth.can?.viewReports
+            ? [{ title: 'Reports', href: ReportController(), icon: BarChart3 }]
             : []),
     ];
 

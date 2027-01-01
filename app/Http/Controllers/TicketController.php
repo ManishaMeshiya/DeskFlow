@@ -13,6 +13,7 @@ use App\Models\Activity;
 use App\Models\Attachment;
 use App\Models\Reply;
 use App\Models\Ticket;
+use App\Support\CompanyStats;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -196,6 +197,7 @@ class TicketController extends Controller
 
         if ($ticket->wasChanged('assignee_id')) {
             TicketAssigned::dispatch($ticket, $request->user());
+            CompanyStats::forget($ticket->company_id);
         }
 
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Ticket assigned to you.']);

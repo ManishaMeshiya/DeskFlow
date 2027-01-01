@@ -5,6 +5,7 @@ use App\Http\Controllers\AttachmentController;
 use App\Http\Controllers\Auth\GoogleAuthController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OnboardingController;
+use App\Http\Controllers\ReportController;
 use App\Http\Controllers\TeamController;
 use App\Http\Controllers\TeamInvitationController;
 use App\Http\Controllers\TicketBulkCloseController;
@@ -23,6 +24,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // Onboarding: logged in and verified, but no company required
     Route::get('onboarding', [OnboardingController::class, 'create'])->name('onboarding.create');
     Route::post('onboarding', [OnboardingController::class, 'store'])->name('onboarding.store');
+    Route::get('reports', ReportController::class)
+        ->middleware('can:view-reports')
+        ->name('reports.index');
 
     Route::middleware(['has.company', 'company.active'])->group(function () {
         Route::inertia('dashboard', 'dashboard')->name('dashboard');
