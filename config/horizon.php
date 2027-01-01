@@ -222,7 +222,7 @@ return [
 
         'supervisor-default' => [
             'connection' => 'redis',
-            'queue' => ['default'],
+            'queue' => ['default', 'scout'],
             'balance' => 'auto',
             'minProcesses' => 1,
             'maxProcesses' => 3,

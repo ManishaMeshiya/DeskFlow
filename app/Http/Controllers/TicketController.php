@@ -42,7 +42,7 @@ class TicketController extends Controller
                     default => $q->assignedTo((int) $assignee),
                 };
             })
-            ->when($filters['search'] ?? null, fn ($q, $term) => $q->search($term))
+            ->when($filters['search'] ?? null, fn ($q, $term) => $q->searchTerm($term))
             ->select(['id', 'number', 'subject', 'status', 'priority', 'customer_id', 'assignee_id', 'created_at'])
             ->visibleTo($user)
             ->with(

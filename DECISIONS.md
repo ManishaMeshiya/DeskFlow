@@ -494,3 +494,19 @@ Anything that sends email goes through the queue (a listener or a job per compan
 - **Notifications table:** database notifications are never pruned.
 
 **Alternatives considered:** mass updates for auto-close, rejected because they skip the observer and the activity log (see 015); `CloseTicket` jobs for auto-close, rejected because a ticket could be reopened between the query and the job running; sending SLA notifications from the command, rejected because the notifications should be queued like every other notification (see 027); `ShouldBeUnique` for the summary job, rejected because its lock is released when the job finishes, so a second dispatch later the same day would still send.
+
+---
+
+## 030 — Ticket search with Scout and Meilisearch
+
+**Date:** Day 30
+**Decision:** Tickets are indexed with Laravel Scout and Meilisearch.
+
+- **Document:** `number`, `subject`, `body` (capped at 5,000 characters) and `customer_name`, plus `company_id`, `customer_id`, `assignee_id`, `status`, `priority` and `created_at` for filtering and sorting.
+- **Ranking:** searchable attributes are ordered `number`, `subject`, customer, then `body`.
+- **Tenancy:** global scopes don't apply to the search engine, so every search goes through `Ticket::searchFor($user, $term)`, which always filters by the user's `company_id` (and `customer_id` for customers). Hydrating through the scoped Eloquent query is a second layer only. `shouldBeSearchable()` refuses tenantless tickets.
+- **Indexing:** queued on the `scout` queue (processed by `supervisor-default`) with `after_commit`, so search is eventually consistent.
+- **Command palette:** calls a throttled JSON endpoint (`search.tickets`, 60/min), debounces input, cancels superseded requests with `AbortController` and turns off cmdk's client-side filtering (`shouldFilter={false}`).
+- **Tests:** use Scout's `collection` driver.
+
+**Trade-offs:** the index is denormalized, so renaming a customer needs a re-index. The ticket list keeps its `LIKE` search until its filters move into the engine.

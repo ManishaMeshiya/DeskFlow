@@ -69,3 +69,11 @@ export type TicketCreatedEvent = {
 };
 
 export type Viewer = { id: number; name: string; avatar: string | null };
+
+export type TicketSearchResult = {
+    id: number;
+    number: string;
+    subject: string;
+    status: string;
+    customer_name: string | null;
+};
